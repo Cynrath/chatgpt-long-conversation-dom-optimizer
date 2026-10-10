@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## [0.7.1] - 2026-10-10
+
+### Fixed
+
+- Restore the floating panel if ChatGPT removes its DOM host during hydration or navigation, retaining its Shadow DOM and event listeners.
+- Mount the panel under `document.body` instead of directly under `html`.
+- Keep the userscript stylesheet inside `document.head` and restore it if removed.
+
 ## [0.7.0] - 2026-09-24
 
 ### Fixed

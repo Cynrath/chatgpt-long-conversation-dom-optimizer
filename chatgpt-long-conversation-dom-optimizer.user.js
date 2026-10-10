@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.7.0
+// @version      0.7.1
 // @description  Optimizes long ChatGPT conversations and automatically collapses open reasoning blocks without relying on UI language.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve açık reasoning/analiz bloklarını arayüz diline bağlı olmadan otomatik kapatır.
 // @author       Cynrath
@@ -195,6 +195,10 @@
 
     const routeTimer = window.setInterval(() => {
         if (state.destroyed) return;
+
+        // ChatGPT can replace custom nodes during client hydration or navigation.
+        injectDocumentStyles();
+        createPanel();
 
         const routeKey = currentRouteKey();
 
@@ -455,7 +459,12 @@
     }
 
     function injectDocumentStyles() {
-        if (document.getElementById(`${APP}-style`)) return;
+        const mount = document.head || document.documentElement;
+        const existing = document.getElementById(`${APP}-style`);
+        if (existing) {
+            if (existing.parentNode !== mount) mount.appendChild(existing);
+            return;
+        }
 
         const style = document.createElement('style');
         style.id = `${APP}-style`;
@@ -466,7 +475,7 @@
                 contain-intrinsic-size: auto 240px !important;
             }
         `;
-        document.documentElement.appendChild(style);
+        mount.appendChild(style);
     }
 
     function scheduleInit(delay = 100) {
@@ -1101,7 +1110,16 @@
     }
 
     function createPanel() {
-        if (!state.config.showPanel || state.panelHost?.isConnected) return;
+        if (!state.config.showPanel || state.destroyed) return;
+
+        const mount = document.body || document.documentElement;
+        if (state.panelHost) {
+            if (!state.panelHost.isConnected || state.panelHost.parentNode !== mount) {
+                mount.appendChild(state.panelHost);
+                updatePanel();
+            }
+            return;
+        }
 
         const host = document.createElement('div');
         host.id = `${APP}-panel-host`;
@@ -1261,7 +1279,7 @@
             </div>
         `;
 
-        document.documentElement.appendChild(host);
+        mount.appendChild(host);
         state.panelHost = host;
         state.panel = {
             box: shadow.querySelector('.box'),
