@@ -130,3 +130,113 @@ test('empty native window is not mistaken for legacy; duplicate startup is harml
     await p.evaluate(() => makeTurn('one','r1'));
     await expanded(p,'one',false);
 });
+
+
+async function compactFixture(page, options = {}) {
+    await page.evaluate((options) => {
+        const config = JSON.parse(localStorage.getItem('cgpt-lco:config:v2'));
+        Object.assign(config, {autoCollapseAnalysis:false, ...options});
+        localStorage.setItem('cgpt-lco:config:v2', JSON.stringify(config));
+        window.addCompact = (id, token, {kind='writing', open=true, user=false, editable=false, oneWay=false, noToggle=false}={}) => {
+            const turn = document.createElement('div');
+            turn.dataset.turnKey = id;
+            const context = document.createElement('div');
+            context.dataset.contentSearchUnitKey = id + ':2:' + (user ? 'user' : 'assistant');
+            context.dataset.responseBody = 'msg-' + id;
+            context.dataset.markdownTextStyle = user ? 'user-message' : 'assistant-message';
+            const surface = document.createElement('div');
+            if (kind === 'writing') {
+                surface.setAttribute('data-oai-writing-block-surface','');
+                surface.setAttribute('data-testid','chatgpt-writing-block');
+                surface.innerHTML = '<div><div id="' + token + '"><div role="textbox" contenteditable="' + editable + '">Prompt</div></div>' +
+                    (noToggle ? '' : '<button aria-expanded="' + open + '" aria-controls="' + token + '">Toggle</button>') +
+                    '<button data-action="copy">Copy</button></div>';
+            } else {
+                surface.setAttribute('data-code-block','true');
+                surface.setAttribute('data-markdown-copy','code-block');
+                surface.innerHTML = '<div data-code-block-controls="true"><button data-action="copy">Copy</button>' +
+                    (noToggle ? '' : '<button aria-expanded="' + open + '" aria-controls="' + token + '">Toggle</button>') +
+                    '<button aria-expanded="true" aria-controls="' + token + '-menu" aria-haspopup="menu">Menu</button></div><pre id="' + token + '">let x = 1;</pre><div id="' + token + '-menu">Menu</div>';
+            }
+            for (const button of surface.querySelectorAll('button')) {
+                button.dataset.clicks = '0';
+                button.addEventListener('click', () => {
+                    button.dataset.clicks = String(Number(button.dataset.clicks) + 1);
+                    if (!button.hasAttribute('aria-expanded') || button.hasAttribute('aria-haspopup')) return;
+                    if (oneWay) {
+                        surface.querySelector('[role="textbox"]').setAttribute('contenteditable','true');
+                        button.remove();
+                    } else {
+                        button.setAttribute('aria-expanded', String(button.getAttribute('aria-expanded') !== 'true'));
+                    }
+                });
+            }
+            context.append(surface);
+            turn.append(context);
+            document.querySelector('[data-thread-find-target="conversation"]').append(turn);
+        };
+    }, options);
+}
+const compactSelector = id => '[data-turn-key="' + id + '"] button[aria-controls]:not([aria-haspopup])';
+async function compactExpanded(p,id,expected) {
+    await p.waitForFunction(({sel,expected}) => document.querySelector(sel)?.getAttribute('aria-expanded') === String(expected),{sel:compactSelector(id),expected});
+}
+test('writing controls use native toggles, preserve manual choices and exclude user content', async t => {
+    const p = await pageFor(t);
+    await compactFixture(p);
+    await p.evaluate(() => {
+        addCompact('writing','w1');
+        addCompact('user','u1',{user:true});
+        addCompact('editing','e1',{editable:true});
+        addCompact('code','c1',{kind:'code'});
+        addCompact('plain','p1',{kind:'writing',noToggle:true});
+    });
+    await start(p);
+    await compactExpanded(p,'writing',false);
+    assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator(compactSelector('code')).getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator('[data-action="copy"][data-clicks="0"]').count(),5);
+    await p.locator(compactSelector('writing')).click();
+    await compactExpanded(p,'writing',true);
+    await p.waitForTimeout(400);
+    await p.evaluate(() => {
+        document.querySelector('[data-turn-key="writing"]').remove();
+        addCompact('writing','w2',{open:false});
+    });
+    await compactExpanded(p,'writing',true);
+    await p.evaluate(() => ChatGPTDOMOptimizer.optimize());
+    await compactExpanded(p,'writing',false);
+    assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
+    const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
+    assert.equal(stats.version,'0.8.1');
+    assert.equal(stats.handledReasoning,0);
+    assert.equal(stats.compact.writing,2);
+    assert.equal(stats.compact.code,1);
+    assert.equal(stats.autoCompactCode,false);
+});
+test('one-way Show more is never replayed after remount; code is independently opt-in', async t => {
+    const p = await pageFor(t);
+    await compactFixture(p,{autoCompactCode:true});
+    await p.evaluate(() => {
+        addCompact('oneway','ow1',{open:false,oneWay:true});
+        addCompact('code','cc1',{kind:'code'});
+        addCompact('copyonly','co1',{kind:'code',noToggle:true});
+    });
+    await start(p);
+    await compactExpanded(p,'code',false);
+    await p.locator(compactSelector('oneway')).click();
+    assert.equal(await p.locator('[data-turn-key="oneway"] [contenteditable="true"]').count(),1);
+    await p.evaluate(() => {
+        document.querySelector('[data-turn-key="oneway"]').remove();
+        addCompact('oneway','ow2',{open:false,oneWay:true});
+    });
+    await p.waitForTimeout(600);
+    await compactExpanded(p,'oneway',false);
+    assert.equal(await p.locator(compactSelector('oneway')).getAttribute('data-clicks'),'0');
+    assert.equal(await p.locator('[data-action="copy"][data-clicks="0"]').count(),3);
+    assert.equal(await p.locator('[aria-haspopup="menu"][data-clicks="0"]').count(),2);
+    await p.evaluate(() => ChatGPTDOMOptimizer.collapseAnalyses());
+    await compactExpanded(p,'oneway',false);
+});

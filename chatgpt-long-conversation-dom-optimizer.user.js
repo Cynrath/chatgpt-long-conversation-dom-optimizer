@@ -2,9 +2,9 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.0
-// @description  Optimizes long ChatGPT conversations and automatically collapses open reasoning blocks without relying on UI language.
-// @description:tr Uzun ChatGPT sohbetlerini optimize eder ve açık reasoning/analiz bloklarını arayüz diline bağlı olmadan otomatik kapatır.
+// @version      0.8.1
+// @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
+// @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
 // @homepageURL  https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer
 // @supportURL   https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/issues
@@ -32,6 +32,15 @@
     const MANUAL_SETTLE_MS = 900;
     const MAX_TOGGLE_ATTEMPTS = 2;
     const MODERN_DISCLOSURE = 'button[aria-expanded][aria-labelledby]';
+    const COMPACT_TOGGLE = 'button[aria-expanded][aria-controls]';
+    const WRITING_SURFACE = '[data-oai-writing-block-surface][data-testid="chatgpt-writing-block"]';
+    const CODE_SURFACE = '[data-code-block="true"][data-markdown-copy="code-block"]';
+    const COMPACT_SURFACE = WRITING_SURFACE + ', ' + CODE_SURFACE;
+    const USER_CONTEXT = '[data-message-author-role="user"], [data-markdown-text-style="user-message"], [data-content-search-unit-key$=":user"], [data-chatgpt-search-unit-key$=":user"]';
+    const ASSISTANT_CONTEXT = '[data-message-author-role="assistant"], [data-markdown-text-style="assistant-message"], [data-content-search-unit-key$=":assistant"], [data-response-body]';
+    const EXCLUDED_CONTEXT = '[data-chatgpt-composer], [role="dialog"], [role="menu"], [data-agent-activity-file-link]';
+    const COMPACT_PREFIX = 'compact:';
+    const EDITABLE = '[contenteditable="true"], [contenteditable="plaintext-only"], textarea, input:not([type="hidden"])';
     const FEEDBACK_MS = 2600;
     const HIDDEN_ATTR = `data-${APP}-hidden`;
     const CV_ATTR = `data-${APP}-cv`;
@@ -64,6 +73,8 @@
         autoOptimize: true,
         contentVisibility: false,
         autoCollapseAnalysis: true,
+        autoCompactWriting: true,
+        autoCompactCode: false,
         keyboardShortcut: true,
         showPanel: true,
         panelCollapsed: false,
@@ -97,17 +108,22 @@
             threshold: 'Auto threshold',
             automatic: 'Automatic',
             reasoning: 'Reasoning',
+            compactWriting: 'Compact',
+            compactWritingTitle: 'Compact supported native Writing Blocks; never change editable or user content',
+            compactCode: 'Code',
+            compactCodeTitle: 'Compact code blocks only when a verified native code-body toggle exists',
+            compactStats: (count, open) => `Compact ${count} | open ${open}`,
             reasoningTitle: 'Collapse new reasoning blocks and restore your open/closed choice when ChatGPT remounts them',
-            forceOptimizeTitle: 'Optimize DOM and close every currently open reasoning block once (Alt+Shift+O)',
+            forceOptimizeTitle: 'Optimize DOM and close supported reasoning and enabled compact blocks (Alt+Shift+O)',
             domOnlyTitle: 'Optimize old conversation DOM without changing reasoning blocks',
             shortcut: 'Shortcut',
             shortcutTitle: 'Enable Alt+Shift+O for full Optimize',
-            resetReasoning: 'Reset reasoning history',
-            feedbackOptimize: (hidden, collapsed) => `Optimized: ${hidden} old turns hidden · ${collapsed} reasoning closed`,
-            feedbackOptimizeNative: (collapsed) => `Native virtualization active · ${collapsed} reasoning closed`,
+            resetReasoning: 'Reset disclosure history',
+            feedbackOptimize: (hidden, collapsed) => `Optimized: ${hidden} old turns hidden · ${collapsed} disclosures closed`,
+            feedbackOptimizeNative: (collapsed) => `Native virtualization active · ${collapsed} disclosures closed`,
             feedbackDomOnly: (hidden) => `DOM optimized: ${hidden} old turns hidden`,
             feedbackNative: 'ChatGPT already manages long-conversation DOM with native virtualization',
-            feedbackReset: (count) => `Reasoning history reset: ${count} entries cleared`,
+            feedbackReset: (count) => `Disclosure history reset: ${count} entries cleared`,
             safetyPaused: 'Safety pause: ChatGPT DOM structure changed',
             safetyRestored: 'DOM structure check passed; optimizer resumed',
             noConversation: 'Conversation DOM is not ready yet',
@@ -142,17 +158,22 @@
             threshold: 'Otomatik eşik',
             automatic: 'Otomatik',
             reasoning: 'Reasoning',
+            compactWriting: 'Compact',
+            compactWritingTitle: 'Desteklenen yerel metin bloklarını daralt; düzenlenebilir alanlara ve kullanıcı içeriğine dokunma',
+            compactCode: 'Kod',
+            compactCodeTitle: 'Yalnızca doğrulanmış yerel kod daraltma düğmesi olan blokları daralt',
+            compactStats: (count, open) => `Compact ${count} | açık ${open}`,
             reasoningTitle: 'Yeni reasoning bloklarını kapatır; ChatGPT yeniden oluşturduğunda açık/kapalı tercihini korur',
-            forceOptimizeTitle: 'DOM’u optimize et ve şu anda açık olan tüm reasoning bloklarını kapat (Alt+Shift+O)',
+            forceOptimizeTitle: 'DOM’u optimize et; reasoning ve etkin compact bloklarını kapat (Alt+Shift+O)',
             domOnlyTitle: 'Reasoning bloklarına dokunmadan eski sohbet DOM’unu optimize et',
             shortcut: 'Kısayol',
             shortcutTitle: 'Tam Optimize için Alt+Shift+O kısayolunu etkinleştir',
-            resetReasoning: 'Reasoning geçmişini sıfırla',
-            feedbackOptimize: (hidden, collapsed) => `Optimize edildi: ${hidden} eski turn gizlendi · ${collapsed} reasoning kapatıldı`,
-            feedbackOptimizeNative: (collapsed) => `Yerel sanallaştırma aktif · ${collapsed} reasoning kapatıldı`,
+            resetReasoning: 'Açma/kapatma geçmişini sıfırla',
+            feedbackOptimize: (hidden, collapsed) => `Optimize edildi: ${hidden} eski turn gizlendi · ${collapsed} blok kapatıldı`,
+            feedbackOptimizeNative: (collapsed) => `Yerel sanallaştırma aktif · ${collapsed} blok kapatıldı`,
             feedbackDomOnly: (hidden) => `DOM optimize edildi: ${hidden} eski turn gizlendi`,
             feedbackNative: 'Uzun sohbet DOM’unu artık ChatGPT yerel sanallaştırmayla yönetiyor',
-            feedbackReset: (count) => `Reasoning geçmişi sıfırlandı: ${count} kayıt temizlendi`,
+            feedbackReset: (count) => `Açma/kapatma geçmişi sıfırlandı: ${count} kayıt temizlendi`,
             safetyPaused: 'Güvenlik duraklatması: ChatGPT DOM yapısı değişti',
             safetyRestored: 'DOM yapısı kontrol edildi; optimizer devam ediyor',
             noConversation: 'Sohbet DOM’u henüz hazır değil',
@@ -176,6 +197,7 @@
         config: loadConfig(),
         handledReasoning: loadHandledReasoning(),
         reasoningNodes: new WeakMap(),
+        reversibleCompact: new Set(),
         reasoningTimer: 0,
         lastStreaming: false,
         routeKey: currentRouteKey(),
@@ -254,7 +276,7 @@
         revealOlder: (count = state.config.revealStep) =>
             revealOlder(Number(count) || state.config.revealStep),
         restore: () => restoreAll(true),
-        collapseAnalyses: () => collapseOpenAnalyses(true, true),
+        collapseAnalyses: () => collapseOpenAnalyses(true, true, true),
         pause: () => {
             state.paused = true;
             restoreAll(false);
@@ -289,6 +311,8 @@
             autoOptimize: Boolean(config.autoOptimize),
             contentVisibility: Boolean(config.contentVisibility),
             autoCollapseAnalysis: config.autoCollapseAnalysis !== false,
+            autoCompactWriting: config.autoCompactWriting !== false,
+            autoCompactCode: config.autoCompactCode === true,
             keyboardShortcut: config.keyboardShortcut !== false,
             showPanel: config.showPanel !== false,
             panelCollapsed: Boolean(config.panelCollapsed),
@@ -340,6 +364,7 @@
             wrapper.getAttribute('data-turn-id-container') ||
             wrapper.getAttribute('data-turn-id');
         if (!turnId || !disclosure?.button) return null;
+        if (disclosure.kind) return getCompactKey(wrapper, disclosure, turnId);
 
         const message = disclosure.button.closest('[data-content-search-turn-key]');
         const scope = message && wrapper.contains(message) ? message : wrapper;
@@ -357,6 +382,85 @@
         }
         if (!scope.contains(disclosure.button) || !path.length) return null;
         return location.pathname + ':' + turnId + ':' + (messageId || '') + ':' + path.join('/');
+    }
+
+    function getCompactKey(wrapper, disclosure, turnId) {
+        const { surface, kind } = disclosure;
+        const message = surface.closest('[data-dil-message-id], [data-response-body], [data-message-id]');
+        const scope = message && wrapper.contains(message) ? message : null;
+        const messageId = scope && (scope.getAttribute('data-dil-message-id') ||
+            scope.getAttribute('data-response-body') || scope.getAttribute('data-message-id'));
+        if (!messageId) return null;
+        const selector = kind === 'writing' ? WRITING_SURFACE : CODE_SURFACE;
+        const index = Array.from(scope.querySelectorAll(selector)).indexOf(surface);
+        if (index < 0) return null;
+        const widgetId = surface.closest('[data-client-defined-widget="writing_block"]')?.getAttribute('data-id') || '';
+        return location.pathname + ':' + COMPACT_PREFIX + JSON.stringify([kind, turnId, messageId, widgetId, index]);
+    }
+
+    function compactEnabled(kind) {
+        return kind === 'writing' ? state.config.autoCompactWriting : state.config.autoCompactCode;
+    }
+
+    function automationEnabled() {
+        return state.config.autoCollapseAnalysis || state.config.autoCompactWriting || state.config.autoCompactCode;
+    }
+
+    function getManagedDisclosures(wrapper) {
+        return getAnalysisDisclosures(wrapper).concat(getCompactDisclosures(wrapper));
+    }
+
+    function getCompactDisclosures(wrapper) {
+        const result = [];
+        for (const surface of wrapper.querySelectorAll(COMPACT_SURFACE)) {
+            if (surface.closest(USER_CONTEXT + ', ' + EXCLUDED_CONTEXT) ||
+                !surface.closest(ASSISTANT_CONTEXT)) continue;
+            const activity = surface.closest('[data-talvt-turn-state]');
+            if (activity && activity.getAttribute('data-talvt-turn-state') !== 'complete') continue;
+            const kind = surface.matches(WRITING_SURFACE) ? 'writing' : 'code';
+            const candidates = Array.from(surface.querySelectorAll(COMPACT_TOGGLE))
+                .filter((button) => validCompactToggle(surface, button, kind));
+            // A missing or ambiguous control is not a license to synthesize a click.
+            if (candidates.length !== 1) continue;
+            const button = candidates[0];
+            result.push({ button, surface, kind, open: button.getAttribute('aria-expanded') === 'true' });
+        }
+        return result;
+    }
+
+    function validCompactToggle(surface, button, kind) {
+        if (!(button instanceof HTMLButtonElement) || button.disabled ||
+            button.getAttribute('aria-disabled') === 'true' || button.hasAttribute('aria-haspopup') ||
+            button.closest(COMPACT_SURFACE) !== surface ||
+            button.closest(USER_CONTEXT + ', ' + EXCLUDED_CONTEXT)) return false;
+        const expanded = button.getAttribute('aria-expanded');
+        if (expanded !== 'true' && expanded !== 'false') return false;
+        const id = button.getAttribute('aria-controls')?.trim();
+        if (!id || /\s/.test(id)) return false;
+        const target = document.getElementById(id);
+        if (!(target instanceof HTMLElement) || target.closest(COMPACT_SURFACE) !== surface ||
+            target.contains(button) || button.contains(target)) return false;
+        if (kind === 'writing') {
+            // The observed native Show more control is a sibling of the preview.
+            return button.parentElement === target.parentElement &&
+                Boolean(target.querySelector('[role="textbox"]'));
+        }
+        // Code is opt-in, and only a native toggle linked to the actual code body
+        // qualifies. Copy, download, language menus, and arbitrary disclosures do not.
+        return Boolean(button.closest('[data-code-block-controls="true"]')) &&
+            (target.matches('pre') || Boolean(target.querySelector('pre')));
+    }
+
+    function compactBusy(disclosure) {
+        const { surface, button } = disclosure;
+        if (!surface) return false;
+        if (surface.querySelector(EDITABLE)) return true;
+        const active = document.activeElement;
+        if (active && active !== button && surface.contains(active)) return true;
+        const selection = window.getSelection();
+        return Boolean(selection && !selection.isCollapsed &&
+            ((selection.anchorNode && surface.contains(selection.anchorNode)) ||
+             (selection.focusNode && surface.contains(selection.focusNode))));
     }
 
     function rememberReasoning(key, open) {
@@ -377,8 +481,8 @@
         const wrapper = button.closest(state.domMode === DOM_MODE.native
             ? SELECTORS.modernTurn : SELECTORS.legacyWrapper);
         if (!wrapper) return;
-        const disclosure = getAnalysisDisclosures(wrapper).find((item) => item.button === button);
-        if (!disclosure) return;
+        const disclosure = getManagedDisclosures(wrapper).find((item) => item.button === button);
+        if (!disclosure || (disclosure.kind && !compactEnabled(disclosure.kind))) return;
         const key = getReasoningKey(wrapper, disclosure);
         if (!key) return;
         const target = !disclosure.open;
@@ -392,7 +496,7 @@
 
     function scheduleReasoning(delay = 120) {
         if (state.destroyed || state.paused || state.reasoningTimer ||
-            !state.config.autoCollapseAnalysis) return;
+            !automationEnabled()) return;
         state.reasoningTimer = window.setTimeout(() => {
             state.reasoningTimer = 0;
             if (currentRouteKey() !== state.routeKey || !runDomSelfCheck(false)) return;
@@ -405,6 +509,7 @@
         const count = state.handledReasoning.size;
         state.handledReasoning.clear();
         state.reasoningNodes = new WeakMap();
+        state.reversibleCompact.clear();
 
         try {
             sessionStorage.removeItem(HANDLED_REASONING_KEY);
@@ -650,7 +755,7 @@
     }
 
     function observeRoot(root) {
-        const relevant = [SELECTORS.modernTurn, SELECTORS.legacyWrapper, MODERN_DISCLOSURE,
+        const relevant = [SELECTORS.modernTurn, SELECTORS.legacyWrapper, MODERN_DISCLOSURE, COMPACT_TOGGLE, COMPACT_SURFACE,
             '[data-talvt-turn-state]', '[data-spacing="activity"]', 'span.block'].join(', ');
         state.observer = new MutationObserver((records) => {
             if (state.destroyed || state.paused || currentRouteKey() !== state.routeKey) return;
@@ -947,16 +1052,20 @@
         }
     }
 
-    function collapseOpenAnalyses(scanAll = false, force = false) {
+    function collapseOpenAnalyses(scanAll = false, force = false, reasoningOnly = false) {
         if (state.destroyed || state.safetyPaused || (!force && state.paused) ||
-            (!force && !state.config.autoCollapseAnalysis) ||
+            (!force && !automationEnabled()) ||
             currentRouteKey() !== state.routeKey || isChatGPTStreaming() ||
             !state.root?.isConnected || !runDomSelfCheck(false)) return 0;
 
         const wrappers = getWrappers();
         const targets = scanAll || state.domMode === DOM_MODE.native ? wrappers : wrappers.slice(-12);
-        const disclosures = targets.flatMap((wrapper) => getAnalysisDisclosures(wrapper)
-            .map((disclosure) => ({ ...disclosure, key: getReasoningKey(wrapper, disclosure) })));
+        const disclosures = targets.flatMap((wrapper) =>
+            (reasoningOnly ? getAnalysisDisclosures(wrapper) : getManagedDisclosures(wrapper))
+                .filter((disclosure) => disclosure.kind
+                    ? compactEnabled(disclosure.kind)
+                    : force || state.config.autoCollapseAnalysis)
+                .map((disclosure) => ({ ...disclosure, key: getReasoningKey(wrapper, disclosure) })));
         let requested = 0;
         let changed = false;
         let verify = false;
@@ -965,6 +1074,7 @@
         for (const disclosure of disclosures) {
             const { button, key } = disclosure;
             if (!key) continue;
+            if (disclosure.kind && compactBusy(disclosure)) continue;
             // Explicit Optimize clears manual overrides for all recognized blocks,
             // including ones detached by a preceding parent collapse.
             if (force) {
@@ -972,9 +1082,15 @@
                 state.reasoningNodes.delete(button);
             }
             if (!button.isConnected || !state.root.contains(button) ||
-                button.closest('[hidden], [aria-hidden="true"], [data-cgpt-lco-hidden="1"]')) continue;
-            const open = state.domMode === DOM_MODE.native
+                button.closest('[hidden], [aria-hidden="true"], [data-cgpt-lco-hidden="1"], ' + USER_CONTEXT)) continue;
+            const open = disclosure.kind || state.domMode === DOM_MODE.native
                 ? button.getAttribute('aria-expanded') === 'true' : disclosure.open;
+            if (disclosure.kind && open) {
+                state.reversibleCompact.add(key);
+                while (state.reversibleCompact.size > MAX_REASONING_STATES) {
+                    state.reversibleCompact.delete(state.reversibleCompact.values().next().value);
+                }
+            }
             if (!state.handledReasoning.has(key)) changed = rememberReasoning(key, false) || changed;
             let target = state.handledReasoning.get(key);
             let record = state.reasoningNodes.get(button);
@@ -998,8 +1114,14 @@
             }
             if (open === target) {
                 record.verifyAt = 0;
+                record.attempts = 0;
                 continue;
             }
+            // Some Writing Blocks replace their Show more button with an editable
+            // surface. Never auto-open such a one-way control on scroll/remount.
+            // Restore a manual open only after seeing a reversible native toggle
+            // for this exact stable block during this page lifetime.
+            if (disclosure.kind && target && !state.reversibleCompact.has(key)) continue;
             if (record.verifyAt > now) {
                 verify = true;
                 continue;
@@ -1029,7 +1151,7 @@
         const disclosures = [];
 
         for (const summary of wrapper.querySelectorAll('span.block')) {
-            if (!(summary instanceof HTMLElement)) continue;
+            if (!(summary instanceof HTMLElement) || summary.closest(USER_CONTEXT + ', ' + EXCLUDED_CONTEXT)) continue;
             if (summary.closest('[class*="group/tool-message"]')) continue;
 
             const disclosure = getLegacyAnalysisDisclosure(summary);
@@ -1054,7 +1176,7 @@
         if (header.firstElementChild !== button ||
             !header.classList.contains('group/activity-header') ||
             !button.closest('[data-spacing="activity"]')) return null;
-        if (button.closest('[data-chatgpt-composer], [data-message-author-role="user"], [role="dialog"], [role="menu"], [data-agent-activity-file-link]')) return null;
+        if (button.closest(USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE)) return null;
         const activityTurn = button.closest('[data-talvt-turn-state]');
         if (activityTurn && activityTurn.getAttribute('data-talvt-turn-state') !== 'complete') return null;
 
@@ -1113,11 +1235,26 @@
         const prefix = `${location.pathname}:`;
         let count = 0;
 
-        for (const key of state.handledReasoning) {
-            if (key.startsWith(prefix)) count += 1;
+        for (const key of state.handledReasoning.keys()) {
+            if (key.startsWith(prefix) && !key.startsWith(prefix + COMPACT_PREFIX)) count += 1;
         }
 
         return count;
+    }
+
+    function collectCompactStats() {
+        const result = { writing: 0, code: 0, open: 0, remembered: 0 };
+        for (const wrapper of getWrappers()) {
+            for (const disclosure of getCompactDisclosures(wrapper)) {
+                result[disclosure.kind] += 1;
+                if (disclosure.open) result.open += 1;
+            }
+        }
+        const prefix = location.pathname + ':' + COMPACT_PREFIX;
+        for (const key of state.handledReasoning.keys()) {
+            if (key.startsWith(prefix)) result.remembered += 1;
+        }
+        return Object.freeze(result);
     }
 
     function isOpenLegacyAnalysisContent(element) {
@@ -1191,7 +1328,10 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.0',
+            version: '0.8.1',
+            autoCompactWriting: state.config.autoCompactWriting,
+            autoCompactCode: state.config.autoCompactCode,
+            compact: collectCompactStats(),
             openReasoning: countOpenAnalyses(),
             streaming: isChatGPTStreaming(),
             safetyPaused: state.safetyPaused,
@@ -1382,6 +1522,8 @@
                         <label><input class="auto" type="checkbox"> ${t.automatic}</label>
                         <label title="${t.cvTitle}"><input class="cv" type="checkbox"> CV</label>
                         <label title="${t.reasoningTitle}"><input class="analysis" type="checkbox"> ${t.reasoning}</label>
+                        <label title="${t.compactWritingTitle}"><input class="compact-writing" type="checkbox"> ${t.compactWriting}</label>
+                        <label title="${t.compactCodeTitle}"><input class="compact-code" type="checkbox"> ${t.compactCode}</label>
                         <label title="${t.shortcutTitle}"><input class="shortcut" type="checkbox"> ${t.shortcut}</label>
                     </div>
 
@@ -1412,6 +1554,8 @@
             auto: shadow.querySelector('.auto'),
             cv: shadow.querySelector('.cv'),
             analysis: shadow.querySelector('.analysis'),
+            compactWriting: shadow.querySelector('.compact-writing'),
+            compactCode: shadow.querySelector('.compact-code'),
             shortcut: shadow.querySelector('.shortcut'),
             resetReasoning: shadow.querySelector('.reset-reasoning'),
             collapse: shadow.querySelector('.collapse'),
@@ -1497,6 +1641,16 @@
             updatePanel();
         });
 
+        for (const [control, setting] of [[state.panel.compactWriting, 'autoCompactWriting'],
+            [state.panel.compactCode, 'autoCompactCode']]) {
+            control.addEventListener('change', () => {
+                state.config[setting] = control.checked;
+                saveConfig();
+                if (control.checked) scheduleReasoning();
+                updatePanel();
+            });
+        }
+
         state.panel.shortcut.addEventListener('change', () => {
             state.config.keyboardShortcut = state.panel.shortcut.checked;
             saveConfig();
@@ -1527,6 +1681,8 @@
         state.panel.auto.checked = state.config.autoOptimize;
         state.panel.cv.checked = state.config.contentVisibility;
         state.panel.analysis.checked = state.config.autoCollapseAnalysis;
+        state.panel.compactWriting.checked = state.config.autoCompactWriting;
+        state.panel.compactCode.checked = state.config.autoCompactCode;
         state.panel.shortcut.checked = state.config.keyboardShortcut;
     }
 
@@ -1542,7 +1698,7 @@
         state.panel.reasoningStats.textContent = t.reasoningStats(
             stats.handledReasoning,
             stats.openReasoning
-        );
+        ) + ' · ' + t.compactStats(stats.compact.writing + stats.compact.code, stats.compact.open);
         state.panel.status.textContent = state.lastStatus;
         state.panel.title.textContent = stats.hiddenWrappers
             ? `ChatGPT DOM ${stats.hiddenWrappers}↓`

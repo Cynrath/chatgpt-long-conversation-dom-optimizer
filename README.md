@@ -1,10 +1,10 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.1-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
-A lightweight userscript for long ChatGPT conversations. On the current ChatGPT interface it cooperates with ChatGPT's native turn virtualization and focuses on safe reasoning/analysis cleanup; on the legacy interface it can still hide older turn wrappers and use `content-visibility`.
+A lightweight userscript for long ChatGPT conversations. On the current ChatGPT interface it cooperates with ChatGPT's native turn virtualization and focuses on safe reasoning/analysis and native assistant-content compaction; on the legacy interface it can still hide older turn wrappers and use `content-visibility`.
 
 [**Install / Update userscript**](https://raw.githubusercontent.com/Cynrath/chatgpt-long-conversation-dom-optimizer/main/chatgpt-long-conversation-dom-optimizer.user.js)
 
@@ -12,9 +12,10 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 
 - Detects the current ChatGPT native virtualization contract (`data-thread-find-target="conversation"` + `data-turn-key`) and does not fight ChatGPT's own virtualized turn window.
 - Keeps legacy turn hiding/restoration and `content-visibility` as a compatibility fallback for the previous conversation DOM.
+- Compacts assistant Writing Blocks using their original, structurally validated native disclosure controls; optional code compaction requires a native code-body toggle. Never compacts user messages or regular response prose.
 - Remembers the desired open/closed state per reasoning/activity disclosure and restores it when ChatGPT remounts a virtualized turn.
 - Trusted manual clicks update the preference. Automatic clicks are verified and limited to two attempts per mounted button, so rejected toggles cannot loop.
-- The panel header includes an always-visible **Optimize** shortcut. Manual Optimize performs a one-shot force cleanup: it optimizes the DOM and closes every reasoning block that is currently open, even if that block was already handled.
+- The panel header includes an always-visible **Optimize** shortcut. Manual Optimize performs a one-shot force cleanup: it optimizes the DOM and closes supported reasoning blocks and enabled compact blocks, except active editors and unknown controls.
 - Shows a compact 2.6-second feedback toast after Optimize, DOM-only optimization, reasoning-history reset, or a DOM safety event.
 - Includes a **DOM only** action for optimizing old conversation turns without touching reasoning blocks.
 - Shows hidden-turn, handled-reasoning, and currently-open-reasoning counts in the panel.
@@ -49,6 +50,8 @@ If you installed an older manual copy that used a different `@namespace`, Tamper
 | Automatic | On | Automatically applies long-conversation optimization |
 | CV | Off (new installations) | Optional legacy-only `content-visibility`; never applied to native virtualization |
 | Reasoning | On | Collapses new reasoning blocks and restores manually chosen states after remount |
+| Compact | On | Native Writing Block controls; skip editors and missing reverse controls |
+| Code | Off | Optional native code-body collapse only |
 | Shortcut | On | Enables `Alt+Shift+O` for full Optimize |
 
 Settings are stored locally in the browser using `localStorage`. Per-reasoning handled keys use `sessionStorage`. Obsolete v0.4.x manual-reasoning session keys are removed automatically.
@@ -63,14 +66,22 @@ A click is checked after the native component updates. Automatic retries are bou
 
 Preferences are stored in sessionStorage (up to 4,000 entries). The previous handled-only history cannot identify manual choices, so v0.8 starts a fresh reasoning history; local configuration is retained. The reset action clears the new history. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
 
+## Native compact blocks (v0.8.1)
+
+Compact uses the application's own button clicks and reads `aria-expanded`; it never sets this attribute directly, changes editor contents or adds CSS truncation. Writing Block controls must be inside a marked assistant Writing Block surface and reference its own preview by `aria-controls`. Code is opt-in and requires a control in the native code controls that references the actual code body. No translated labels or generated IDs are used as durable identities.
+
+The November 27 interface snapshot contains already-collapsed Writing Blocks with Show more buttons, an expanded editable Writing Block with no reverse button, and code with copy controls only. The latter two are deliberately left alone: a missing native collapse action is not simulated, and an editable block is never automatically closed. A manually opened compact block is automatically reopened after a remount only if its exact native control has already been observed in a reversible open state during this page lifetime. This prevents a one-way Show more action from opening an editor or stealing focus while scrolling. Reasoning preferences continue to use the existing history.
+
+The Compact and Code switches are independent. Full Optimize respects these switches, while `collapseAnalyses()` still affects only reasoning. Compact stats report recognized native controls, not all writing/code blocks. Reset disclosure history clears both categories. Streaming, pause, active editor/selection, user content, foreign controls and unknown structures are excluded.
+
 ## Console API
 
 The script exposes a small API for debugging and manual control:
 
 ```js
 ChatGPTDOMOptimizer.stats();
-ChatGPTDOMOptimizer.optimize(); // force DOM optimization + close all currently open reasoning blocks
-ChatGPTDOMOptimizer.optimizeDom(); // DOM only; leave reasoning blocks unchanged
+ChatGPTDOMOptimizer.optimize(); // force DOM optimization + close supported reasoning and enabled compact blocks
+ChatGPTDOMOptimizer.optimizeDom(); // DOM only; leave disclosure preferences unchanged
 ChatGPTDOMOptimizer.resetReasoning();
 ChatGPTDOMOptimizer.selfCheck();
 ChatGPTDOMOptimizer.revealOlder();

@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.1] - 2026-11-27
+
+### Added
+
+- Independent Compact (Writing Blocks, enabled by default) and Code (opt-in) settings; use only verified native disclosure controls and never alter user messages.
+- Stable message/surface identity for compact preferences, compact diagnostics and regression coverage for reversible controls, missing reverse controls, editable surfaces and unrelated buttons.
+
+### Fixed
+
+- Correct Map key iteration in route-specific statistics (v0.8.0 CI regression).
+- Exclude user-message contexts from modern and legacy disclosure detection.
+- Keep one-way editor-opening actions from being replayed on virtualization remounts; retain normal native behavior when a reverse control is unavailable.
+
 ## [0.8.0] - 2026-11-27
 
 ### Fixed
