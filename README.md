@@ -1,6 +1,6 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.8.2-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.3-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
@@ -13,7 +13,7 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 - Detects the current ChatGPT native virtualization contract (`data-thread-find-target="conversation"` + `data-turn-key`) and does not fight ChatGPT's own virtualized turn window.
 - Keeps legacy turn hiding/restoration and `content-visibility` as a compatibility fallback for the previous conversation DOM.
 - Compacts assistant Writing Blocks using their original, structurally validated native disclosure controls; optional code compaction requires a native code-body toggle. Never compacts user messages or regular response prose.
-- Remembers the desired open/closed state per reasoning/activity disclosure and restores it when ChatGPT remounts a virtualized turn.
+- Remembers the desired open/closed state per reasoning/activity disclosure and keeps completed activities compact when ChatGPT remounts a virtualized turn; manual opens apply only to the current mounted control.
 - Trusted manual clicks update the preference. Automatic clicks are verified and limited to two attempts per mounted button, so rejected toggles cannot loop.
 - The panel header includes an always-visible **Optimize** shortcut. Manual Optimize performs a one-shot force cleanup: it optimizes the DOM and closes supported reasoning blocks and enabled compact blocks, except active editors and unknown controls.
 - Shows a compact 2.6-second feedback toast after Optimize, DOM-only optimization, reasoning-history reset, or a DOM safety event.
@@ -49,7 +49,7 @@ If you installed an older manual copy that used a different `@namespace`, Tamper
 | Auto threshold | `80` | Automatic turn optimization starts at this conversation size |
 | Automatic | On | Automatically applies long-conversation optimization |
 | CV | Off (new installations) | Optional legacy-only `content-visibility`; never applied to native virtualization |
-| Reasoning | On | Collapses new reasoning blocks and restores manually chosen states after remount |
+| Reasoning | On | Collapses completed reasoning; never automatically reopens remounted blocks |
 | Compact | On | Native Writing Block controls; skip editors and missing reverse controls |
 | Code | Off | Optional native code-body collapse only |
 | Shortcut | On | Enables `Alt+Shift+O` for full Optimize |
@@ -58,13 +58,19 @@ Settings are stored locally in the browser using `localStorage`. Per-reasoning h
 
 ## How reasoning collapse works
 
-Automatic reasoning cleanup stores the **desired disclosure state**, not just a handled flag. New completed reasoning/activity disclosures default to closed. Trusted manual clicks update that preference; the script reconciles it after virtualization remounts, without using generated React label IDs or translated text.
+Automatic reasoning cleanup stores the **desired disclosure state**, not just a handled flag. New completed reasoning/activity disclosures default to closed. Trusted manual clicks update that preference; manual opens remain on the mounted control; remounts default to closed, without using generated React label IDs or translated text.
 
 The key combines the conversation path, stable turn/message identity and the disclosure's structural address within that message. The current activity-header contract is restricted to conversation activity stacks and excludes composer, user-message, menu and dialog controls. Structural addresses are stable for the supplied completed-turn layout; a future layout change can require another compatibility update.
 
 A click is checked after the native component updates. Automatic retries are bounded per mounted button. Streaming, pause, route changes and unknown structure prevent automatic clicks. Manual Optimize resets the recognized disclosures to closed; the DOM-only action does not explicitly change disclosure preferences. In native mode neither Optimize action jumps to the bottom or hides turns.
 
 Preferences are stored in sessionStorage (up to 4,000 entries). The previous handled-only history cannot identify manual choices, so v0.8 starts a fresh reasoning history; local configuration is retained. The reset action clears the new history. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
+
+## Scroll stability (v0.8.3)
+
+Native virtualization may recreate a previously closed disclosure as open and remeasure its expanded height before a delayed native click closes it. Repeating this on each mount can cause a scroll loop. For the verified completed activity stack layout, the optimizer now applies a narrowly scoped pre-layout CSS guard to the native activity body and requests a native close at most once per stable reasoning key during this page lifetime. The original header remains available. If React remounts it as expanded, the body stays visually closed without another automatic click. A trusted click on an already-native-open but visually locked header releases the guard without toggling the native state closed. The native aria-expanded value remains owned by ChatGPT; diagnostics distinguish visual lock from native expansion.
+
+Manual opening is scoped to the currently mounted control. No automatic opening click is replayed on scroll or remount. Only the verified nested animation body and row-sibling activity stack are CSS guarded; normal messages, users, editors and unknown bodies are not hidden. Pause, safety failure, disabling Reasoning, route changes and destroy release the guard. No scrollTop writes, virtualizer height overrides, React internals or attribute spoofing are used in native mode. CSS support for :has is required for the pre-layout guard.
 
 ## Current activity header compatibility (v0.8.2)
 
@@ -76,7 +82,7 @@ Full Optimize clears remembered manual-open reasoning preferences for the curren
 
 Compact uses the application's own button clicks and reads `aria-expanded`; it never sets this attribute directly, changes editor contents or adds CSS truncation. Writing Block controls must be inside a marked assistant Writing Block surface and reference its own preview by `aria-controls`. Code is opt-in and requires a control in the native code controls that references the actual code body. No translated labels or generated IDs are used as durable identities.
 
-The November 27 interface snapshot contains already-collapsed Writing Blocks with Show more buttons, an expanded editable Writing Block with no reverse button, and code with copy controls only. The latter two are deliberately left alone: a missing native collapse action is not simulated, and an editable block is never automatically closed. A manually opened compact block is automatically reopened after a remount only if its exact native control has already been observed in a reversible open state during this page lifetime. This prevents a one-way Show more action from opening an editor or stealing focus while scrolling. Reasoning preferences continue to use the existing history.
+The November 27 interface snapshot contains already-collapsed Writing Blocks with Show more buttons, an expanded editable Writing Block with no reverse button, and code with copy controls only. The latter two are deliberately left alone: a missing native collapse action is not simulated, and an editable block is never automatically closed. A manually opened compact block is never automatically reopened after a remount. This prevents a one-way Show more action from opening an editor or stealing focus while scrolling. Reasoning preferences continue to use the existing history.
 
 The Compact and Code switches are independent. Full Optimize respects these switches, while `collapseAnalyses()` still affects only reasoning. Compact stats report recognized native controls, not all writing/code blocks. Reset disclosure history clears both categories. Streaming, pause, active editor/selection, user content, foreign controls and unknown structures are excluded.
 

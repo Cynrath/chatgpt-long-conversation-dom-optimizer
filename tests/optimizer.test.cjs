@@ -44,7 +44,7 @@ const selector = id => '[data-turn-key="' + id + '"] [class="group/activity-head
 async function expanded(page, id, expected, nth = 0) {
     await page.waitForFunction(({sel, expected, nth}) => document.querySelectorAll(sel)[nth]?.getAttribute('aria-expanded') === String(expected), {sel:selector(id), expected, nth});
 }
-test('native remount restores closed and manually opened states independently of React IDs', async t => {
+test('native remount defaults to closed without replaying manual opens', async t => {
     const p = await pageFor(t);
     await p.evaluate(() => makeTurn('one','r1',true,false,true));
     await start(p);
@@ -58,9 +58,12 @@ test('native remount restores closed and manually opened states independently of
         document.querySelector('[data-turn-key="one"]').remove();
         makeTurn('one','r2',false,false,true);
     });
-    await expanded(p,'one',true);
+    await p.waitForTimeout(450);
+    await expanded(p,'one',false);
     await expanded(p,'one',false,1);
     assert.equal(await p.locator('[aria-labelledby="unrelated-r2"]').getAttribute('aria-expanded'),'true');
+    await p.locator(selector('one')).first().click();
+    await expanded(p,'one',true);
     await p.locator(selector('one')).first().click();
     await expanded(p,'one',false);
     await p.waitForTimeout(400);
@@ -204,13 +207,14 @@ test('writing controls use native toggles, preserve manual choices and exclude u
         document.querySelector('[data-turn-key="writing"]').remove();
         addCompact('writing','w2',{open:false});
     });
-    await compactExpanded(p,'writing',true);
+    await p.waitForTimeout(450);
+    await compactExpanded(p,'writing',false);
     await p.evaluate(() => ChatGPTDOMOptimizer.optimize());
     await compactExpanded(p,'writing',false);
     assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
     const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
-    assert.equal(stats.version,'0.8.2');
+    assert.equal(stats.version,'0.8.3');
     assert.equal(stats.handledReasoning,0);
     assert.equal(stats.compact.writing,2);
     assert.equal(stats.compact.code,1);
@@ -250,7 +254,7 @@ async function nestedActivityFixture(page, id='activity', hidden=false) {
         const turn = document.createElement('div');
         turn.dataset.turnKey = id;
         turn.hidden = hidden;
-        turn.innerHTML = '<div data-content-search-turn-key="message-' + id + '"><div data-talvt-turn-state="complete"><div data-spacing="activity"><div><span hidden data-chatgpt-agent-turn-start></span><div><div><div class="row"><div class="group/activity-header"><span>Icon</span><button aria-expanded="true" aria-labelledby="outer-' + id + '"></button><span id="outer-' + id + '">Activity</span></div></div><div class="row-body"><div data-spacing="activity"><div><div class="group/activity-header"><button aria-expanded="true" aria-labelledby="inner-' + id + '"></button><span id="inner-' + id + '"><span aria-live="polite">Analysis</span></span></div><div style="height:auto">Body</div></div></div></div></div></div></div></div></div></div>';
+        turn.innerHTML = '<div data-content-search-turn-key="message-' + id + '"><div data-talvt-turn-state="complete"><div data-spacing="activity"><div><span hidden data-chatgpt-agent-turn-start></span><div><div><div class="row"><div class="group/activity-header"><span>Icon</span><button aria-expanded="true" aria-labelledby="outer-' + id + '"></button><span id="outer-' + id + '">Activity</span></div></div><div class="row-body"><div data-spacing="activity"><div><div class="group/activity-header"><button aria-expanded="true" aria-labelledby="inner-' + id + '"></button><span id="inner-' + id + '"><span aria-live="polite">Analysis</span></span></div><div class="overflow-hidden motion-reduce:aria-hidden:h-0!" style="height:auto"><div style="height:600px">Body</div></div></div></div></div></div></div></div></div></div></div>';
         const outer = turn.querySelector('button[aria-labelledby="outer-' + id + '"]');
         const inner = turn.querySelector('button[aria-labelledby="inner-' + id + '"]');
         window.activityOrder ||= [];
@@ -304,4 +308,45 @@ test('full Optimize clears remembered opens for unmounted reasoning in this rout
     });
     await expanded(p,'remembered',false);
     assert.equal(await p.evaluate(() => ChatGPTDOMOptimizer.diagnose().manualOpen),0);
+});
+
+
+test('real activity body stays visually closed across repeated remounts without new native clicks', async t => {
+    const p = await pageFor(t);
+    await nestedActivityFixture(p,'stable');
+    await start(p);
+    await p.waitForFunction(() => document.querySelector('[aria-labelledby="outer-stable"]').getAttribute('aria-expanded') === 'false');
+    assert.deepEqual(await p.evaluate(() => window.activityOrder),['inner','outer']);
+    for (let i = 0; i < 5; i++) {
+        await p.evaluate(() => document.querySelector('[data-turn-key="stable"]').remove());
+        await nestedActivityFixture(p,'stable');
+        const measurements = await p.evaluate(() => {
+            const turn = document.querySelector('[data-turn-key="stable"]');
+            return {
+                outer: getComputedStyle(turn.querySelector('.row-body')).display,
+                inner: getComputedStyle(turn.querySelector('.overflow-hidden')).display,
+                height: turn.querySelector('.row-body').getBoundingClientRect().height
+            };
+        });
+        assert.deepEqual(measurements,{outer:'none',inner:'none',height:0});
+        await p.waitForTimeout(180);
+    }
+    await p.waitForTimeout(3200);
+    assert.deepEqual(await p.evaluate(() => window.activityOrder),['inner','outer']);
+    const d = await p.evaluate(() => ChatGPTDOMOptimizer.diagnose());
+    assert.equal(d.open,0);
+    assert.equal(d.nativeOpenButLocked,2);
+    assert.equal(d.onceClosedKeys,2);
+    await p.locator('[aria-labelledby="outer-stable"]').click();
+    assert.notEqual(await p.locator('.row-body').evaluate(el => getComputedStyle(el).display),'none');
+    assert.deepEqual(await p.evaluate(() => window.activityOrder),['inner','outer']);
+    await p.locator('[aria-labelledby="outer-stable"]').click();
+    assert.equal(await p.locator('.row-body').evaluate(el => getComputedStyle(el).display),'none');
+    assert.deepEqual(await p.evaluate(() => window.activityOrder),['inner','outer','outer']);
+    await p.evaluate(() => ChatGPTDOMOptimizer.pause());
+    assert.equal(await p.locator('[data-cgpt-lco-activity-lock]').count(),0);
+    await p.evaluate(() => ChatGPTDOMOptimizer.resume());
+    assert.equal(await p.locator('[data-cgpt-lco-activity-lock]').count(),1);
+    await p.evaluate(() => ChatGPTDOMOptimizer.destroy());
+    assert.equal(await p.locator('[data-cgpt-lco-activity-lock], [data-cgpt-lco-manual-open]').count(),0);
 });

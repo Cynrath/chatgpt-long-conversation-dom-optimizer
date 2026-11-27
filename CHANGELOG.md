@@ -2,6 +2,15 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.3] - 2026-11-27
+
+### Fixed
+
+- Prevent virtualized activity reopening from causing repetitive collapse clicks and scroll-height oscillation.
+- Guard only verified completed native activity bodies before layout, request native closure once per stable key, and leave native scroll/height and React state untouched.
+- Never replay manual opening clicks on remount; trusted clicks still reveal a currently locked activity.
+- Add diagnostics for visual locks and native-open locked bodies, and regression coverage for repeated remounts and layout stability.
+
 ## [0.8.2] - 2026-11-27
 
 ### Fixed

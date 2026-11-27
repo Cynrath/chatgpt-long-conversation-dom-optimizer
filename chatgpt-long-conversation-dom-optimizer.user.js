@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.2
+// @version      0.8.3
 // @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
@@ -47,6 +47,9 @@
     const FEEDBACK_MS = 2600;
     const HIDDEN_ATTR = `data-${APP}-hidden`;
     const CV_ATTR = `data-${APP}-cv`;
+    const LOCK_ATTR = `data-${APP}-activity-lock`;
+    const OPEN_ATTR = `data-${APP}-manual-open`;
+    const NATIVE_BODY = 'div[class~="overflow-hidden"][class~="motion-reduce:aria-hidden:h-0!"]';
 
     const DOM_MODE = Object.freeze({
         native: 'native-virtualized',
@@ -116,7 +119,7 @@
             compactCode: 'Code',
             compactCodeTitle: 'Compact code blocks only when a verified native code-body toggle exists',
             compactStats: (count, open) => `Compact ${count} | open ${open}`,
-            reasoningTitle: 'Collapse new reasoning blocks and restore your open/closed choice when ChatGPT remounts them',
+            reasoningTitle: 'Keep completed activity bodies closed across scrolling; manual opens apply to the current mounted block',
             forceOptimizeTitle: 'Optimize DOM and close supported reasoning and enabled compact blocks (Alt+Shift+O)',
             domOnlyTitle: 'Optimize old conversation DOM without changing reasoning blocks',
             shortcut: 'Shortcut',
@@ -166,7 +169,7 @@
             compactCode: 'Kod',
             compactCodeTitle: 'Yalnızca doğrulanmış yerel kod daraltma düğmesi olan blokları daralt',
             compactStats: (count, open) => `Compact ${count} | açık ${open}`,
-            reasoningTitle: 'Yeni reasoning bloklarını kapatır; ChatGPT yeniden oluşturduğunda açık/kapalı tercihini korur',
+            reasoningTitle: 'Tamamlanan analizleri kaydırırken kapalı tutar; manuel açma mevcut blokta geçerlidir',
             forceOptimizeTitle: 'DOM’u optimize et; reasoning ve etkin compact bloklarını kapat (Alt+Shift+O)',
             domOnlyTitle: 'Reasoning bloklarına dokunmadan eski sohbet DOM’unu optimize et',
             shortcut: 'Kısayol',
@@ -204,6 +207,8 @@
         reasoningTimer: 0,
         lastStreaming: false,
         lastReasoningScan: 0,
+        closedActivityKeys: new Set(),
+        manualOpenNodes: new WeakMap(),
         routeKey: currentRouteKey(),
         root: null,
         thread: null,
@@ -260,6 +265,7 @@
             injectDocumentStyles();
             createPanel();
             if (!runDomSelfCheck(false)) return;
+            syncNativeGuard();
             const streaming = isChatGPTStreaming();
             const streamingEnded = state.lastStreaming && !streaming;
             state.lastStreaming = streaming;
@@ -483,6 +489,61 @@
         return true;
     }
 
+    function nativeActivityBody(disclosure) {
+        if (disclosure.kind || state.domMode !== DOM_MODE.native) return null;
+        const header = disclosure.button.parentElement;
+        if (!header?.matches(ACTIVITY_HEADER) ||
+            !header.closest('[data-talvt-turn-state="complete"]') ||
+            !header.closest(ACTIVITY_STACK)) return null;
+        const nested = header.nextElementSibling;
+        if (nested?.matches(NATIVE_BODY)) return nested;
+        const row = header.parentElement;
+        const body = row?.nextElementSibling;
+        if (body?.matches('div') && body.querySelector(':scope > ' + ACTIVITY_STACK)) return body;
+        return null;
+    }
+
+    function syncNativeGuard() {
+        if (!state.root?.isConnected) return;
+        const enabled = state.domMode === DOM_MODE.native && state.config.autoCollapseAnalysis &&
+            !state.paused && !state.safetyPaused && currentRouteKey() === state.routeKey &&
+            Boolean(window.CSS?.supports('selector(:has(> div))'));
+        if (enabled) state.root.setAttribute(LOCK_ATTR, '1');
+        else state.root.removeAttribute(LOCK_ATTR);
+    }
+
+    function clearNativeGuard() {
+        state.manualOpenNodes = new WeakMap();
+        state.root?.removeAttribute(LOCK_ATTR);
+        state.root?.querySelectorAll('[' + OPEN_ATTR + ']').forEach(el => el.removeAttribute(OPEN_ATTR));
+    }
+
+    function guardedDisclosure(disclosure) {
+        return state.root?.getAttribute(LOCK_ATTR) === '1' && nativeActivityBody(disclosure);
+    }
+
+    function visuallyOpen(disclosure) {
+        return disclosure.open && !(guardedDisclosure(disclosure) &&
+            !disclosure.button.parentElement.hasAttribute(OPEN_ATTR));
+    }
+
+    function clearReusedManualHeaders() {
+        for (const header of state.root?.querySelectorAll('[' + OPEN_ATTR + ']') || []) {
+            const button = header.querySelector(':scope > ' + MODERN_DISCLOSURE);
+            const wrapper = button?.closest(SELECTORS.modernTurn);
+            if (!wrapper || state.manualOpenNodes.get(button) !== getReasoningKey(wrapper, {button})) {
+                header.removeAttribute(OPEN_ATTR);
+            }
+        }
+    }
+
+    function rememberClosedActivity(key) {
+        state.closedActivityKeys.add(key);
+        while (state.closedActivityKeys.size > MAX_REASONING_STATES) {
+            state.closedActivityKeys.delete(state.closedActivityKeys.values().next().value);
+        }
+    }
+
     function handleManualReasoning(event) {
         if (state.destroyed || !event.isTrusted || !state.root?.isConnected ||
             currentRouteKey() !== state.routeKey) return;
@@ -495,7 +556,24 @@
         if (!disclosure || (disclosure.kind && !compactEnabled(disclosure.kind))) return;
         const key = getReasoningKey(wrapper, disclosure);
         if (!key) return;
-        const target = !disclosure.open;
+        const body = guardedDisclosure(disclosure);
+        const target = !visuallyOpen(disclosure);
+        if (state.domMode === DOM_MODE.native) {
+            if (target) state.manualOpenNodes.set(button, key);
+            else state.manualOpenNodes.delete(button);
+        }
+        if (body) {
+            const header = button.parentElement;
+            if (target) header.setAttribute(OPEN_ATTR, '1');
+            else header.removeAttribute(OPEN_ATTR);
+            // React may already have remounted this disclosure as expanded.
+            // Reveal the existing native body without toggling it closed again.
+            // This is only a trusted user gesture on a verified activity header.
+            if (target && disclosure.open) {
+                event.preventDefault();
+                event.stopImmediatePropagation();
+            }
+        }
         rememberReasoning(key, target);
         state.reasoningNodes.set(button, {
             key, target, attempts: 0, manualUntil: Date.now() + MANUAL_SETTLE_MS, verifyAt: 0,
@@ -519,6 +597,9 @@
         const count = state.handledReasoning.size;
         state.handledReasoning.clear();
         state.reasoningNodes = new WeakMap();
+        state.manualOpenNodes = new WeakMap();
+        state.closedActivityKeys.clear();
+        state.root?.querySelectorAll('[' + OPEN_ATTR + ']').forEach(el => el.removeAttribute(OPEN_ATTR));
         state.reversibleCompact.clear();
 
         try {
@@ -620,6 +701,7 @@
         }
 
         clearOurMarks();
+        clearNativeGuard();
         state.domMismatchCount += 1;
 
         if (force || state.domMismatchCount >= 3) {
@@ -648,7 +730,18 @@
 
         const style = document.createElement('style');
         style.id = `${APP}-style`;
+        const guardedHeader = ACTIVITY_HEADER + ':not([' + OPEN_ATTR + ']):has(> ' +
+            MODERN_DISCLOSURE + ':not([aria-haspopup]):not([aria-disabled="true"]))';
+        const scope = SELECTORS.modernConversation + '[' + LOCK_ATTR + '="1"] ' +
+            '[data-talvt-turn-state="complete"] ' + ACTIVITY_STACK + ' ';
+        const excluded = USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE;
+        const exclude = ':not(:is(' + excluded + ', :is(' + excluded + ') *))';
+        // CSS is applied before virtualizer measurement, rather than after a
+        // delayed click/animation. Only known activity bodies are affected.
+        const nestedBody = scope + guardedHeader + ' + ' + NATIVE_BODY + exclude;
+        const rowBody = scope + 'div:has(> ' + guardedHeader + ') + div:has(> ' + ACTIVITY_STACK + ')' + exclude;
         style.textContent = `
+            ${nestedBody}, ${rowBody} { display: none !important; }
             [${HIDDEN_ATTR}="1"] { display: none !important; }
             ${SELECTORS.legacyThread}[${CV_ATTR}="1"] ${SELECTORS.legacyTurn} {
                 content-visibility: auto !important;
@@ -687,6 +780,7 @@
         }
 
         if (!runDomSelfCheck(false)) return;
+        syncNativeGuard();
         applyContentVisibilityFlag();
         state.lastStreaming = isChatGPTStreaming();
         scheduleReasoning();
@@ -778,6 +872,7 @@
             if (records.some((record) => record.type === 'attributes' ||
                 Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some((node) =>
                     node instanceof Element && (node.matches(relevant) || node.querySelector(relevant))))) {
+                clearReusedManualHeaders();
                 scheduleReasoning();
             }
         });
@@ -790,6 +885,7 @@
     }
 
     function resetObserver() {
+        clearNativeGuard();
         state.observer?.disconnect();
         window.clearTimeout(state.applyTimer);
         window.clearTimeout(state.reasoningTimer);
@@ -819,6 +915,7 @@
         }
 
         if (!runDomSelfCheck(true)) return;
+        syncNativeGuard();
 
         const collapsed = collapseOpenAnalyses(true, true);
         optimizeNow(true);
@@ -867,6 +964,7 @@
         }
 
         if (state.domMode === DOM_MODE.native) {
+            syncNativeGuard();
             applyOptimization(true);
             return;
         }
@@ -1032,6 +1130,7 @@
         }
         if (state.paused) {
             clearOurMarks();
+            clearNativeGuard();
             window.clearTimeout(state.reasoningTimer);
             state.reasoningTimer = 0;
         }
@@ -1091,6 +1190,8 @@
         const now = Date.now();
 
         if (force) {
+            state.manualOpenNodes = new WeakMap();
+            state.root.querySelectorAll('[' + OPEN_ATTR + ']').forEach(el => el.removeAttribute(OPEN_ATTR));
             const prefix = location.pathname + ':';
             // Optimize applies to remembered reasoning in the whole conversation,
             // not only to the current native virtual window.
@@ -1124,6 +1225,31 @@
             if (!state.handledReasoning.has(key)) changed = rememberReasoning(key, false) || changed;
             let target = state.handledReasoning.get(key);
             let record = state.reasoningNodes.get(button);
+            // Manual opens belong to the mounted control only. Never replay an
+            // opening click when a virtualized turn comes back into view.
+            if (state.domMode === DOM_MODE.native && target &&
+                state.manualOpenNodes.get(button) !== key) {
+                changed = rememberReasoning(key, false) || changed;
+                target = false;
+            }
+            const body = guardedDisclosure(disclosure);
+            if (body && !target) {
+                button.parentElement.removeAttribute(OPEN_ATTR);
+                // The stylesheet keeps this exact body visually closed from
+                // its first layout. Request a native close once per stable key,
+                // not once per React mount, even if the native state resets.
+                if (!open) {
+                    rememberClosedActivity(key);
+                    continue;
+                }
+                if (state.closedActivityKeys.has(key)) continue;
+                rememberClosedActivity(key);
+                if (!button.disabled && button.isConnected) {
+                    button.click();
+                    requested += 1;
+                }
+                continue;
+            }
             if (!record || record.key !== key || record.target !== target) {
                 record = { key, target, attempts: 0, manualUntil: 0, verifyAt: 0 };
                 state.reasoningNodes.set(button, record);
@@ -1150,6 +1276,7 @@
             // surface. Never auto-open such a one-way control on scroll/remount.
             // Restore a manual open only after seeing a reversible native toggle
             // for this exact stable block during this page lifetime.
+            if (target && state.domMode === DOM_MODE.native) continue;
             if (disclosure.kind && target && !state.reversibleCompact.has(key)) continue;
             if (record.verifyAt > now) {
                 verify = true;
@@ -1254,7 +1381,7 @@
 
         for (const wrapper of getWrappers()) {
             for (const disclosure of getAnalysisDisclosures(wrapper)) {
-                if (disclosure.open) open += 1;
+                if (visuallyOpen(disclosure)) open += 1;
             }
         }
 
@@ -1327,7 +1454,7 @@
 
     function collectDisclosureDiagnostics() {
         const result = {
-            version: '0.8.2',
+            version: '0.8.3',
             mode: state.domMode,
             streaming: isChatGPTStreaming(),
             paused: state.paused,
@@ -1341,6 +1468,9 @@
             pendingClose: 0,
             retryExhausted: 0,
             missingKey: 0,
+            visuallyLocked: 0,
+            nativeOpenButLocked: 0,
+            onceClosedKeys: state.closedActivityKeys.size,
         };
         for (const wrapper of getWrappers()) {
             if (state.domMode === DOM_MODE.native) {
@@ -1348,7 +1478,11 @@
             }
             for (const disclosure of getAnalysisDisclosures(wrapper)) {
                 result.recognized += 1;
-                if (!disclosure.open) continue;
+                if (guardedDisclosure(disclosure) && !disclosure.button.parentElement.hasAttribute(OPEN_ATTR)) {
+                    result.visuallyLocked += 1;
+                    if (disclosure.open) result.nativeOpenButLocked += 1;
+                }
+                if (!visuallyOpen(disclosure)) continue;
                 result.open += 1;
                 const key = getReasoningKey(wrapper, disclosure);
                 if (!key) {
@@ -1407,7 +1541,7 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.2',
+            version: '0.8.3',
             autoCompactWriting: state.config.autoCompactWriting,
             autoCompactCode: state.config.autoCompactCode,
             compact: collectCompactStats(),
@@ -1716,6 +1850,7 @@
         state.panel.analysis.addEventListener('change', () => {
             state.config.autoCollapseAnalysis = state.panel.analysis.checked;
             saveConfig();
+            syncNativeGuard();
             if (state.config.autoCollapseAnalysis) scheduleReasoning();
             updatePanel();
         });
