@@ -1,6 +1,6 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.8.1-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.2-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
@@ -66,6 +66,12 @@ A click is checked after the native component updates. Automatic retries are bou
 
 Preferences are stored in sessionStorage (up to 4,000 entries). The previous handled-only history cannot identify manual choices, so v0.8 starts a fresh reasoning history; local configuration is retained. The reset action clears the new history. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
 
+## Current activity header compatibility (v0.8.2)
+
+The top-level thinking header may be wrapped in a separate row, with its activity stack in the row's next sibling. An open disclosure no longer needs a direct body sibling under the header. The optimizer recognizes structurally verified native activity headers, including nested analysis headers, without matching translated text. It processes nested controls before outer headers and uses a low-frequency reconciliation fallback for virtualizer reuse and missed visibility transitions.
+
+Full Optimize clears remembered manual-open reasoning preferences for the current conversation, including offscreen turns; ordinary automatic cleanup still respects trusted manual opens. `resetReasoning()` also schedules a fresh reconciliation. `diagnose()` reports recognized, open, manually held open, hidden, pending, and retry-exhausted reasoning counts without returning conversation text or IDs.
+
 ## Native compact blocks (v0.8.1)
 
 Compact uses the application's own button clicks and reads `aria-expanded`; it never sets this attribute directly, changes editor contents or adds CSS truncation. Writing Block controls must be inside a marked assistant Writing Block surface and reference its own preview by `aria-controls`. Code is opt-in and requires a control in the native code controls that references the actual code body. No translated labels or generated IDs are used as durable identities.
@@ -80,6 +86,7 @@ The script exposes a small API for debugging and manual control:
 
 ```js
 ChatGPTDOMOptimizer.stats();
+ChatGPTDOMOptimizer.diagnose(); // reason for remaining open native activity blocks
 ChatGPTDOMOptimizer.optimize(); // force DOM optimization + close supported reasoning and enabled compact blocks
 ChatGPTDOMOptimizer.optimizeDom(); // DOM only; leave disclosure preferences unchanged
 ChatGPTDOMOptimizer.resetReasoning();

@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.1
+// @version      0.8.2
 // @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
@@ -29,6 +29,9 @@
     const LEGACY_SESSION_KEYS = [`${APP}:manual-reasoning:v1`, `${APP}:handled-reasoning:v1`];
     const MAX_REASONING_STATES = 4000;
     const REASONING_VERIFY_MS = 300;
+    const DISCLOSURE_RECOVERY_MS = 3000;
+    const ACTIVITY_HEADER = '[class~="group/activity-header"]';
+    const ACTIVITY_STACK = '[data-spacing="activity"]';
     const MANUAL_SETTLE_MS = 900;
     const MAX_TOGGLE_ATTEMPTS = 2;
     const MODERN_DISCLOSURE = 'button[aria-expanded][aria-labelledby]';
@@ -200,6 +203,7 @@
         reversibleCompact: new Set(),
         reasoningTimer: 0,
         lastStreaming: false,
+        lastReasoningScan: 0,
         routeKey: currentRouteKey(),
         root: null,
         thread: null,
@@ -257,9 +261,14 @@
             createPanel();
             if (!runDomSelfCheck(false)) return;
             const streaming = isChatGPTStreaming();
-            if (streaming !== state.lastStreaming) {
-                state.lastStreaming = streaming;
-                if (!streaming) scheduleReasoning();
+            const streamingEnded = state.lastStreaming && !streaming;
+            state.lastStreaming = streaming;
+            // The virtualizer can reuse an existing turn without adding a node.
+            // Periodic recovery complements the filtered observer, including after
+            // a missed hydration/visibility change, without modifying scroll.
+            if (!streaming && (streamingEnded ||
+                Date.now() - state.lastReasoningScan >= DISCLOSURE_RECOVERY_MS)) {
+                scheduleReasoning();
             }
         }, 1500);
     }
@@ -269,6 +278,7 @@
 
     window.ChatGPTDOMOptimizer = Object.freeze({
         stats: () => collectStats(),
+        diagnose: () => collectDisclosureDiagnostics(),
         optimize: () => runFullOptimize(),
         optimizeDom: () => runDomOnlyOptimize(),
         resetReasoning: () => resetReasoningHistory(),
@@ -516,6 +526,7 @@
         } catch {
         }
 
+        scheduleReasoning();
         updatePanel();
         showFeedback(t.feedbackReset(count));
         return count;
@@ -756,7 +767,8 @@
 
     function observeRoot(root) {
         const relevant = [SELECTORS.modernTurn, SELECTORS.legacyWrapper, MODERN_DISCLOSURE, COMPACT_TOGGLE, COMPACT_SURFACE,
-            '[data-talvt-turn-state]', '[data-spacing="activity"]', 'span.block'].join(', ');
+            '[data-talvt-turn-state]', ACTIVITY_STACK, ACTIVITY_HEADER,
+            '[data-chatgpt-agent-turn-start]', 'span.block'].join(', ');
         state.observer = new MutationObserver((records) => {
             if (state.destroyed || state.paused || currentRouteKey() !== state.routeKey) return;
             if (state.domMode === DOM_MODE.legacy &&
@@ -771,7 +783,9 @@
         });
         state.observer.observe(root, {
             childList: true, subtree: true, attributes: true,
-            attributeFilter: ['aria-expanded', 'aria-busy', 'data-talvt-turn-state'],
+            attributeFilter: ['aria-expanded', 'aria-busy', 'aria-labelledby', 'aria-controls',
+                'aria-hidden', 'hidden', 'data-talvt-turn-state', 'data-turn-key',
+                'data-content-search-turn-key', 'data-spacing'],
         });
     }
 
@@ -1058,6 +1072,7 @@
             currentRouteKey() !== state.routeKey || isChatGPTStreaming() ||
             !state.root?.isConnected || !runDomSelfCheck(false)) return 0;
 
+        state.lastReasoningScan = Date.now();
         const wrappers = getWrappers();
         const targets = scanAll || state.domMode === DOM_MODE.native ? wrappers : wrappers.slice(-12);
         const disclosures = targets.flatMap((wrapper) =>
@@ -1066,10 +1081,25 @@
                     ? compactEnabled(disclosure.kind)
                     : force || state.config.autoCollapseAnalysis)
                 .map((disclosure) => ({ ...disclosure, key: getReasoningKey(wrapper, disclosure) })));
+        // Nested analysis sections are later in document order than their outer
+        // activity header. Close the inner controls before the outer header can
+        // hide/unmount them. A later reconciliation can restore manual choices.
+        disclosures.reverse();
         let requested = 0;
         let changed = false;
         let verify = false;
         const now = Date.now();
+
+        if (force) {
+            const prefix = location.pathname + ':';
+            // Optimize applies to remembered reasoning in the whole conversation,
+            // not only to the current native virtual window.
+            for (const [key, open] of Array.from(state.handledReasoning.entries())) {
+                if (open && key.startsWith(prefix) && !key.startsWith(prefix + COMPACT_PREFIX)) {
+                    changed = rememberReasoning(key, false) || changed;
+                }
+            }
+        }
 
         for (const disclosure of disclosures) {
             const { button, key } = disclosure;
@@ -1114,7 +1144,6 @@
             }
             if (open === target) {
                 record.verifyAt = 0;
-                record.attempts = 0;
                 continue;
             }
             // Some Writing Blocks replace their Show more button with an editable
@@ -1173,27 +1202,28 @@
             return null;
         }
 
-        if (header.firstElementChild !== button ||
-            !header.classList.contains('group/activity-header') ||
-            !button.closest('[data-spacing="activity"]')) return null;
-        if (button.closest(USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE)) return null;
+        if (!header.matches(ACTIVITY_HEADER) ||
+            Array.from(header.children).filter((el) => el.matches(MODERN_DISCLOSURE)).length !== 1) return null;
+        if (button.closest(USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE) ||
+            button.hasAttribute('aria-haspopup') || button.getAttribute('aria-disabled') === 'true') return null;
+
         const activityTurn = button.closest('[data-talvt-turn-state]');
         if (activityTurn && activityTurn.getAttribute('data-talvt-turn-state') !== 'complete') return null;
+        const activityStack = button.closest(ACTIVITY_STACK);
+        // The real outer thinking header is inside a separate flex row.
+        // Its body is a sibling of that row, not a sibling of the header.
+        // Accept the known row/stack contract without relying on open-state
+        // siblings, since ChatGPT can keep or detach the body on collapse.
+        const rowBody = container.nextElementSibling;
+        const rowHasActivity = Boolean(rowBody &&
+            (rowBody.matches(ACTIVITY_STACK) || rowBody.querySelector(ACTIVITY_STACK)));
+        if (!activityStack && !(activityTurn && rowHasActivity &&
+            activityTurn.querySelector('[data-chatgpt-agent-turn-start]'))) return null;
 
         const labelId = button.getAttribute('aria-labelledby');
         const label = labelId ? document.getElementById(labelId) : null;
-        if (!(label instanceof HTMLElement) || label.parentElement !== header) {
+        if (!(label instanceof HTMLElement) || !header.contains(label) || button.contains(label)) {
             return null;
-        }
-
-        if (expanded === 'true') {
-            const content = header.nextElementSibling;
-            if (
-                !(content instanceof HTMLElement) ||
-                content.parentElement !== container
-            ) {
-                return null;
-            }
         }
 
         return { button, open: expanded === 'true' };
@@ -1295,6 +1325,55 @@
         });
     }
 
+    function collectDisclosureDiagnostics() {
+        const result = {
+            version: '0.8.2',
+            mode: state.domMode,
+            streaming: isChatGPTStreaming(),
+            paused: state.paused,
+            safetyPaused: state.safetyPaused,
+            autoCollapseAnalysis: state.config.autoCollapseAnalysis,
+            candidates: 0,
+            recognized: 0,
+            open: 0,
+            hidden: 0,
+            manualOpen: 0,
+            pendingClose: 0,
+            retryExhausted: 0,
+            missingKey: 0,
+        };
+        for (const wrapper of getWrappers()) {
+            if (state.domMode === DOM_MODE.native) {
+                result.candidates += wrapper.querySelectorAll(ACTIVITY_HEADER + ' > ' + MODERN_DISCLOSURE).length;
+            }
+            for (const disclosure of getAnalysisDisclosures(wrapper)) {
+                result.recognized += 1;
+                if (!disclosure.open) continue;
+                result.open += 1;
+                const key = getReasoningKey(wrapper, disclosure);
+                if (!key) {
+                    result.missingKey += 1;
+                    continue;
+                }
+                if (disclosure.button.closest('[hidden], [aria-hidden="true"], [data-cgpt-lco-hidden="1"]')) {
+                    result.hidden += 1;
+                    continue;
+                }
+                if (state.handledReasoning.get(key) === true) {
+                    result.manualOpen += 1;
+                    continue;
+                }
+                const record = state.reasoningNodes.get(disclosure.button);
+                if (record?.key === key && record.attempts >= MAX_TOGGLE_ATTEMPTS) {
+                    result.retryExhausted += 1;
+                    continue;
+                }
+                result.pendingClose += 1;
+            }
+        }
+        return Object.freeze(result);
+    }
+
     function collectStats() {
         const wrappers = getWrappers();
         const hidden = wrappers.filter(
@@ -1328,7 +1407,7 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.1',
+            version: '0.8.2',
             autoCompactWriting: state.config.autoCompactWriting,
             autoCompactCode: state.config.autoCompactCode,
             compact: collectCompactStats(),

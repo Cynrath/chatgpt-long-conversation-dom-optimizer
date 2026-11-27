@@ -210,7 +210,7 @@ test('writing controls use native toggles, preserve manual choices and exclude u
     assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
     const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
-    assert.equal(stats.version,'0.8.1');
+    assert.equal(stats.version,'0.8.2');
     assert.equal(stats.handledReasoning,0);
     assert.equal(stats.compact.writing,2);
     assert.equal(stats.compact.code,1);
@@ -239,4 +239,69 @@ test('one-way Show more is never replayed after remount; code is independently o
     assert.equal(await p.locator('[aria-haspopup="menu"][data-clicks="0"]').count(),2);
     await p.evaluate(() => ChatGPTDOMOptimizer.collapseAnalyses());
     await compactExpanded(p,'oneway',false);
+});
+
+
+// Sanitized structural fixture based on the November 27 DOM snapshot.
+// The outer header and its activity body are in different sibling rows.
+// No conversation content or generated React IDs are copied.
+async function nestedActivityFixture(page, id='activity', hidden=false) {
+    await page.evaluate(({id,hidden}) => {
+        const turn = document.createElement('div');
+        turn.dataset.turnKey = id;
+        turn.hidden = hidden;
+        turn.innerHTML = '<div data-content-search-turn-key="message-' + id + '"><div data-talvt-turn-state="complete"><div data-spacing="activity"><div><span hidden data-chatgpt-agent-turn-start></span><div><div><div class="row"><div class="group/activity-header"><span>Icon</span><button aria-expanded="true" aria-labelledby="outer-' + id + '"></button><span id="outer-' + id + '">Activity</span></div></div><div class="row-body"><div data-spacing="activity"><div><div class="group/activity-header"><button aria-expanded="true" aria-labelledby="inner-' + id + '"></button><span id="inner-' + id + '"><span aria-live="polite">Analysis</span></span></div><div style="height:auto">Body</div></div></div></div></div></div></div></div></div></div>';
+        const outer = turn.querySelector('button[aria-labelledby="outer-' + id + '"]');
+        const inner = turn.querySelector('button[aria-labelledby="inner-' + id + '"]');
+        window.activityOrder ||= [];
+        outer.addEventListener('click', () => {
+            window.activityOrder.push('outer');
+            const open = outer.getAttribute('aria-expanded') !== 'true';
+            outer.setAttribute('aria-expanded',String(open));
+            turn.querySelector('.row-body').hidden = !open;
+        });
+        inner.addEventListener('click', () => {
+            window.activityOrder.push('inner');
+            inner.setAttribute('aria-expanded',String(inner.getAttribute('aria-expanded') !== 'true'));
+        });
+        document.querySelector('[data-thread-find-target="conversation"]').append(turn);
+    },{id,hidden});
+}
+test('real row-wrapped outer header and nested analysis close in inner-first order', async t => {
+    const p = await pageFor(t);
+    await nestedActivityFixture(p);
+    await start(p);
+    await p.waitForFunction(() => document.querySelector('[aria-labelledby="outer-activity"]').getAttribute('aria-expanded') === 'false');
+    assert.equal(await p.locator('[aria-labelledby="inner-activity"]').getAttribute('aria-expanded'),'false');
+    assert.deepEqual(await p.evaluate(() => window.activityOrder),['inner','outer']);
+    const diagnostic = await p.evaluate(() => ChatGPTDOMOptimizer.diagnose());
+    assert.equal(diagnostic.recognized,2);
+    assert.equal(diagnostic.open,0);
+});
+test('visibility transition reconciles reused activity without new turn nodes', async t => {
+    const p = await pageFor(t);
+    await nestedActivityFixture(p,'reused',true);
+    await start(p);
+    await p.waitForTimeout(450);
+    assert.equal(await p.locator('[aria-labelledby="outer-reused"]').getAttribute('aria-expanded'),'true');
+    await p.evaluate(() => document.querySelector('[data-turn-key="reused"]').hidden = false);
+    await p.waitForFunction(() => document.querySelector('[aria-labelledby="outer-reused"]').getAttribute('aria-expanded') === 'false');
+    assert.equal(await p.locator('[aria-labelledby="inner-reused"]').getAttribute('aria-expanded'),'false');
+});
+test('full Optimize clears remembered opens for unmounted reasoning in this route', async t => {
+    const p = await pageFor(t);
+    await p.evaluate(() => makeTurn('remembered','initial'));
+    await start(p);
+    await expanded(p,'remembered',false);
+    await p.locator(selector('remembered')).click();
+    await expanded(p,'remembered',true);
+    await p.waitForTimeout(400);
+    assert.equal(await p.evaluate(() => ChatGPTDOMOptimizer.diagnose().manualOpen),1);
+    await p.evaluate(() => {
+        document.querySelector('[data-turn-key="remembered"]').remove();
+        ChatGPTDOMOptimizer.optimize();
+        makeTurn('remembered','remount');
+    });
+    await expanded(p,'remembered',false);
+    assert.equal(await p.evaluate(() => ChatGPTDOMOptimizer.diagnose().manualOpen),0);
 });

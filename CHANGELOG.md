@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.2] - 2026-11-27
+
+### Fixed
+
+- Recognize the actual nested and row-wrapped ChatGPT activity header layout, including open outer thinking headers whose content is not a direct header sibling.
+- Reconcile nested disclosures before outer headers can unmount them; observe virtualizer identity and visibility changes and add a three-second recovery scan.
+- Full Optimize clears current-conversation remembered manual opens, including unmounted reasoning; Reset schedules a new scan.
+- Keep automatic retries bounded per mounted button even if the native component briefly accepts and then reverses a click.
+
+### Added
+
+- Privacy-safe `diagnose()` counters and regression fixtures for real-world activity row structure, nested ordering, visibility transitions, and offscreen manual-open reset.
+
 ## [0.8.1] - 2026-11-27
 
 ### Added
