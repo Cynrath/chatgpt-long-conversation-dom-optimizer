@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.7.1
+// @version      0.8.0
 // @description  Optimizes long ChatGPT conversations and automatically collapses open reasoning blocks without relying on UI language.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve açık reasoning/analiz bloklarını arayüz diline bağlı olmadan otomatik kapatır.
 // @author       Cynrath
@@ -13,6 +13,7 @@
 // @match        https://chatgpt.com/*
 // @match        https://chat.openai.com/*
 // @run-at       document-idle
+// @noframes
 // @license      MIT
 // @grant        none
 // ==/UserScript==
@@ -20,10 +21,17 @@
 (() => {
     'use strict';
 
+    if (window.top !== window.self || window.ChatGPTDOMOptimizer) return;
+
     const APP = 'cgpt-lco';
     const STORAGE_KEY = `${APP}:config:v2`;
-    const HANDLED_REASONING_KEY = `${APP}:handled-reasoning:v1`;
-    const LEGACY_SESSION_KEYS = [`${APP}:manual-reasoning:v1`];
+    const HANDLED_REASONING_KEY = `${APP}:reasoning-state:v2`;
+    const LEGACY_SESSION_KEYS = [`${APP}:manual-reasoning:v1`, `${APP}:handled-reasoning:v1`];
+    const MAX_REASONING_STATES = 4000;
+    const REASONING_VERIFY_MS = 300;
+    const MANUAL_SETTLE_MS = 900;
+    const MAX_TOGGLE_ATTEMPTS = 2;
+    const MODERN_DISCLOSURE = 'button[aria-expanded][aria-labelledby]';
     const FEEDBACK_MS = 2600;
     const HIDDEN_ATTR = `data-${APP}-hidden`;
     const CV_ATTR = `data-${APP}-cv`;
@@ -54,7 +62,7 @@
         revealStep: 20,
         autoThreshold: 80,
         autoOptimize: true,
-        contentVisibility: true,
+        contentVisibility: false,
         autoCollapseAnalysis: true,
         keyboardShortcut: true,
         showPanel: true,
@@ -89,7 +97,7 @@
             threshold: 'Auto threshold',
             automatic: 'Automatic',
             reasoning: 'Reasoning',
-            reasoningTitle: 'Auto-collapse each reasoning block only once; if you open it later, it stays open',
+            reasoningTitle: 'Collapse new reasoning blocks and restore your open/closed choice when ChatGPT remounts them',
             forceOptimizeTitle: 'Optimize DOM and close every currently open reasoning block once (Alt+Shift+O)',
             domOnlyTitle: 'Optimize old conversation DOM without changing reasoning blocks',
             shortcut: 'Shortcut',
@@ -134,7 +142,7 @@
             threshold: 'Otomatik eşik',
             automatic: 'Otomatik',
             reasoning: 'Reasoning',
-            reasoningTitle: 'Her reasoning/analiz bloğunu yalnızca ilk gördüğünde otomatik kapatır; sonradan açarsan açık kalır',
+            reasoningTitle: 'Yeni reasoning bloklarını kapatır; ChatGPT yeniden oluşturduğunda açık/kapalı tercihini korur',
             forceOptimizeTitle: 'DOM’u optimize et ve şu anda açık olan tüm reasoning bloklarını kapat (Alt+Shift+O)',
             domOnlyTitle: 'Reasoning bloklarına dokunmadan eski sohbet DOM’unu optimize et',
             shortcut: 'Kısayol',
@@ -167,6 +175,9 @@
     const state = {
         config: loadConfig(),
         handledReasoning: loadHandledReasoning(),
+        reasoningNodes: new WeakMap(),
+        reasoningTimer: 0,
+        lastStreaming: false,
         routeKey: currentRouteKey(),
         root: null,
         thread: null,
@@ -188,42 +199,51 @@
         destroyed: false,
     };
 
-    injectDocumentStyles();
-    createPanel();
-    document.addEventListener('keydown', handleKeyboardShortcut, true);
-    scheduleInit(0);
+    let routeTimer = 0;
 
-    const routeTimer = window.setInterval(() => {
-        if (state.destroyed) return;
+    function start() {
+        if (state.destroyed || routeTimer) return;
+        document.addEventListener('keydown', handleKeyboardShortcut, true);
+        document.addEventListener('click', handleManualReasoning, true);
+        scheduleInit(350);
+        routeTimer = window.setInterval(() => {
+            if (state.destroyed) return;
+            const routeKey = currentRouteKey();
+            if (routeKey !== state.routeKey) {
+                clearOurMarks();
+                resetObserver();
+                state.routeKey = routeKey;
+                state.paused = false;
+                state.revealedExtra = 0;
+                state.domMismatchCount = 0;
+                state.safetyPaused = false;
+                state.safetyIssue = '';
+                scheduleInit(150);
+                return;
+            }
 
-        // ChatGPT can replace custom nodes during client hydration or navigation.
-        injectDocumentStyles();
-        createPanel();
+            const discovered = discoverConversationRoot();
+            if (!state.root?.isConnected || discovered?.root !== state.root ||
+                discovered?.mode !== state.domMode) {
+                clearOurMarks();
+                resetObserver();
+                scheduleInit(0);
+                return;
+            }
 
-        const routeKey = currentRouteKey();
+            injectDocumentStyles();
+            createPanel();
+            if (!runDomSelfCheck(false)) return;
+            const streaming = isChatGPTStreaming();
+            if (streaming !== state.lastStreaming) {
+                state.lastStreaming = streaming;
+                if (!streaming) scheduleReasoning();
+            }
+        }, 1500);
+    }
 
-        if (routeKey !== state.routeKey) {
-            state.routeKey = routeKey;
-            state.paused = false;
-            state.revealedExtra = 0;
-            state.domMismatchCount = 0;
-            state.safetyPaused = false;
-            state.safetyIssue = '';
-            resetObserver();
-            clearOurMarks();
-            scheduleInit(150);
-            return;
-        }
-
-        if (!state.root?.isConnected) {
-            resetObserver();
-            scheduleInit(0);
-            return;
-        }
-
-        if (!runDomSelfCheck(false)) return;
-        collapseOpenAnalyses(false);
-    }, 1500);
+    if (document.readyState === 'complete') start();
+    else window.addEventListener('load', start, { once: true });
 
     window.ChatGPTDOMOptimizer = Object.freeze({
         stats: () => collectStats(),
@@ -245,6 +265,7 @@
             state.paused = false;
             state.revealedExtra = 0;
             optimizeNow(true);
+            scheduleReasoning();
         },
         config: () => Object.freeze({ ...state.config, storageKey: STORAGE_KEY }),
         destroy: () => destroy(),
@@ -276,7 +297,11 @@
 
     function saveConfig() {
         state.config = sanitizeConfig(state.config);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(state.config));
+        } catch {
+            // Storage may be unavailable; retain the in-memory configuration.
+        }
     }
 
     function cleanupLegacyStorage() {
@@ -290,57 +315,96 @@
 
     function loadHandledReasoning() {
         try {
-            const raw = sessionStorage.getItem(HANDLED_REASONING_KEY);
-            if (!raw) return new Set();
-
-            const parsed = JSON.parse(raw);
-            if (!Array.isArray(parsed)) return new Set();
-
-            return new Set(
-                parsed
-                    .filter((value) => typeof value === 'string')
-                    .slice(-1000)
-            );
+            const parsed = JSON.parse(sessionStorage.getItem(HANDLED_REASONING_KEY) || '[]');
+            if (!Array.isArray(parsed)) return new Map();
+            return new Map(parsed.filter((entry) =>
+                Array.isArray(entry) && typeof entry[0] === 'string' &&
+                typeof entry[1] === 'boolean'
+            ).slice(-MAX_REASONING_STATES));
         } catch {
-            return new Set();
+            return new Map();
         }
     }
 
     function saveHandledReasoning() {
         try {
-            const values = Array.from(state.handledReasoning).slice(-1000);
-            sessionStorage.setItem(HANDLED_REASONING_KEY, JSON.stringify(values));
+            sessionStorage.setItem(HANDLED_REASONING_KEY,
+                JSON.stringify(Array.from(state.handledReasoning).slice(-MAX_REASONING_STATES)));
         } catch {
+            // The current tab still retains the in-memory choices.
         }
     }
 
-    function getReasoningKey(wrapper, index) {
-        const turnId =
-            wrapper.getAttribute('data-turn-key') ||
+    function getReasoningKey(wrapper, disclosure) {
+        const turnId = wrapper.getAttribute('data-turn-key') ||
             wrapper.getAttribute('data-turn-id-container') ||
             wrapper.getAttribute('data-turn-id');
+        if (!turnId || !disclosure?.button) return null;
 
-        if (!turnId || index < 0) return null;
-
-        return `${location.pathname}:${turnId}:${index}`;
+        const message = disclosure.button.closest('[data-content-search-turn-key]');
+        const scope = message && wrapper.contains(message) ? message : wrapper;
+        const messageId = scope === wrapper ? '' : scope.getAttribute('data-content-search-turn-key');
+        // React-generated aria-labelledby IDs are deliberately not part of the key.
+        // A structural address within the completed message distinguishes sibling and
+        // nested activity disclosures even when other disclosures are unmounted.
+        const path = [];
+        for (let node = disclosure.button.parentElement; node && node !== scope; node = node.parentElement) {
+            const parent = node.parentElement;
+            if (!parent) return null;
+            const index = Array.prototype.indexOf.call(parent.children, node);
+            if (index < 0) return null;
+            path.unshift(node.tagName + index);
+        }
+        if (!scope.contains(disclosure.button) || !path.length) return null;
+        return location.pathname + ':' + turnId + ':' + (messageId || '') + ':' + path.join('/');
     }
 
-    function markReasoningHandled(key) {
-        if (!key || state.handledReasoning.has(key)) return false;
-
-        state.handledReasoning.add(key);
-
-        if (state.handledReasoning.size > 1000) {
-            const oldest = state.handledReasoning.values().next().value;
-            if (oldest) state.handledReasoning.delete(oldest);
+    function rememberReasoning(key, open) {
+        if (!key || state.handledReasoning.get(key) === open) return false;
+        state.handledReasoning.delete(key);
+        state.handledReasoning.set(key, open);
+        while (state.handledReasoning.size > MAX_REASONING_STATES) {
+            state.handledReasoning.delete(state.handledReasoning.keys().next().value);
         }
-
         return true;
+    }
+
+    function handleManualReasoning(event) {
+        if (state.destroyed || !event.isTrusted || !state.root?.isConnected ||
+            currentRouteKey() !== state.routeKey) return;
+        const button = event.target instanceof Element ? event.target.closest('button') : null;
+        if (!button || !state.root.contains(button)) return;
+        const wrapper = button.closest(state.domMode === DOM_MODE.native
+            ? SELECTORS.modernTurn : SELECTORS.legacyWrapper);
+        if (!wrapper) return;
+        const disclosure = getAnalysisDisclosures(wrapper).find((item) => item.button === button);
+        if (!disclosure) return;
+        const key = getReasoningKey(wrapper, disclosure);
+        if (!key) return;
+        const target = !disclosure.open;
+        rememberReasoning(key, target);
+        state.reasoningNodes.set(button, {
+            key, target, attempts: 0, manualUntil: Date.now() + MANUAL_SETTLE_MS, verifyAt: 0,
+        });
+        saveHandledReasoning();
+        scheduleReasoning(REASONING_VERIFY_MS);
+    }
+
+    function scheduleReasoning(delay = 120) {
+        if (state.destroyed || state.paused || state.reasoningTimer ||
+            !state.config.autoCollapseAnalysis) return;
+        state.reasoningTimer = window.setTimeout(() => {
+            state.reasoningTimer = 0;
+            if (currentRouteKey() !== state.routeKey || !runDomSelfCheck(false)) return;
+            collapseOpenAnalyses(true);
+            updatePanel();
+        }, delay);
     }
 
     function resetReasoningHistory() {
         const count = state.handledReasoning.size;
         state.handledReasoning.clear();
+        state.reasoningNodes = new WeakMap();
 
         try {
             sessionStorage.removeItem(HANDLED_REASONING_KEY);
@@ -400,8 +464,7 @@
 
             contractOk = Boolean(
                 conversation &&
-                conversation.contains(state.root) &&
-                wrappers.length > 0 &&
+                conversation === state.root &&
                 wrappers.every((el) =>
                     el instanceof HTMLElement &&
                     el.matches(SELECTORS.modernTurn) &&
@@ -440,6 +503,7 @@
             return true;
         }
 
+        clearOurMarks();
         state.domMismatchCount += 1;
 
         if (force || state.domMismatchCount >= 3) {
@@ -485,6 +549,8 @@
 
     function init() {
         if (state.destroyed) return;
+        injectDocumentStyles();
+        createPanel();
 
         const discovered = discoverConversationRoot();
         if (!discovered) {
@@ -494,7 +560,8 @@
             return;
         }
 
-        if (state.root !== discovered.root) {
+        if (state.root !== discovered.root || state.domMode !== discovered.mode) {
+            clearOurMarks();
             resetObserver();
             state.root = discovered.root;
             state.thread = discovered.thread;
@@ -503,9 +570,10 @@
             observeRoot(state.root);
         }
 
+        if (!runDomSelfCheck(false)) return;
         applyContentVisibilityFlag();
-        runDomSelfCheck(false);
-        collapseOpenAnalyses(true);
+        state.lastStreaming = isChatGPTStreaming();
+        scheduleReasoning();
         updatePanel();
 
         if (state.config.autoOptimize && !state.paused) {
@@ -518,14 +586,8 @@
     function discoverConversationRoot() {
         const modernConversation = document.querySelector(SELECTORS.modernConversation);
         if (modernConversation) {
-            const turns = modernConversation.querySelectorAll(SELECTORS.modernTurn);
-            if (turns.length) {
-                return {
-                    thread: modernConversation,
-                    root: modernConversation,
-                    mode: DOM_MODE.native,
-                };
-            }
+            // An empty virtual window during navigation is not a legacy conversation.
+            return { thread: modernConversation, root: modernConversation, mode: DOM_MODE.native };
         }
 
         const thread = document.querySelector(SELECTORS.legacyThread);
@@ -588,17 +650,31 @@
     }
 
     function observeRoot(root) {
+        const relevant = [SELECTORS.modernTurn, SELECTORS.legacyWrapper, MODERN_DISCLOSURE,
+            '[data-talvt-turn-state]', '[data-spacing="activity"]', 'span.block'].join(', ');
         state.observer = new MutationObserver((records) => {
-            if (state.destroyed || state.paused) return;
-            if (records.some((record) => record.type === 'childList')) {
+            if (state.destroyed || state.paused || currentRouteKey() !== state.routeKey) return;
+            if (state.domMode === DOM_MODE.legacy &&
+                records.some((record) => record.type === 'childList' && record.target === root)) {
                 scheduleApply(300);
             }
+            if (records.some((record) => record.type === 'attributes' ||
+                Array.from(record.addedNodes).concat(Array.from(record.removedNodes)).some((node) =>
+                    node instanceof Element && (node.matches(relevant) || node.querySelector(relevant))))) {
+                scheduleReasoning();
+            }
         });
-        state.observer.observe(root, { childList: true, subtree: false });
+        state.observer.observe(root, {
+            childList: true, subtree: true, attributes: true,
+            attributeFilter: ['aria-expanded', 'aria-busy', 'data-talvt-turn-state'],
+        });
     }
 
     function resetObserver() {
         state.observer?.disconnect();
+        window.clearTimeout(state.applyTimer);
+        window.clearTimeout(state.reasoningTimer);
+        state.reasoningTimer = 0;
         state.observer = null;
         state.root = null;
         state.thread = null;
@@ -671,6 +747,11 @@
             return;
         }
 
+        if (state.domMode === DOM_MODE.native) {
+            applyOptimization(true);
+            return;
+        }
+
         const scroller = state.scroller || discoverScroller(state.root);
 
         if (scrollToBottomIfNeeded && scroller && !isNearBottom(scroller, 1000)) {
@@ -689,7 +770,8 @@
             state.destroyed ||
             state.paused ||
             state.safetyPaused ||
-            !state.root?.isConnected
+            currentRouteKey() !== state.routeKey ||
+            !state.root?.isConnected || !runDomSelfCheck(false)
         ) return;
 
         const wrappers = getWrappers();
@@ -699,9 +781,7 @@
         }
 
         if (state.domMode === DOM_MODE.native) {
-            for (const wrapper of wrappers) {
-                wrapper.removeAttribute(HIDDEN_ATTR);
-            }
+            clearOurMarks();
             state.revealedExtra = 0;
             applyContentVisibilityFlag();
             setStatus(t.nativeActive);
@@ -804,7 +884,9 @@
         }
 
         if (anchor && beforeTop !== null && scroller) {
+            const route = state.routeKey;
             requestAnimationFrame(() => {
+                if (state.destroyed || currentRouteKey() !== route || !anchor.isConnected || !scroller.isConnected) return;
                 const delta = anchor.getBoundingClientRect().top - beforeTop;
                 if (Number.isFinite(delta) && Math.abs(delta) > 0.5) {
                     scroller.scrollTop += delta;
@@ -829,6 +911,11 @@
             state.paused = true;
             setStatus(t.restoredPaused);
         }
+        if (state.paused) {
+            clearOurMarks();
+            window.clearTimeout(state.reasoningTimer);
+            state.reasoningTimer = 0;
+        }
 
         updatePanel();
     }
@@ -841,8 +928,8 @@
     }
 
     function applyContentVisibilityFlag() {
-        if (state.domMode === DOM_MODE.native) {
-            state.root?.removeAttribute(CV_ATTR);
+        if (state.domMode !== DOM_MODE.legacy || state.paused || state.safetyPaused) {
+            document.querySelectorAll('[' + CV_ATTR + ']').forEach((el) => el.removeAttribute(CV_ATTR));
             return;
         }
 
@@ -861,60 +948,79 @@
     }
 
     function collapseOpenAnalyses(scanAll = false, force = false) {
-        if (
-            state.destroyed ||
-            state.safetyPaused ||
+        if (state.destroyed || state.safetyPaused || (!force && state.paused) ||
             (!force && !state.config.autoCollapseAnalysis) ||
-            (!force && isChatGPTStreaming()) ||
-            !state.root?.isConnected
-        ) {
-            return 0;
-        }
+            currentRouteKey() !== state.routeKey || isChatGPTStreaming() ||
+            !state.root?.isConnected || !runDomSelfCheck(false)) return 0;
 
         const wrappers = getWrappers();
-        if (!wrappers.length) return 0;
+        const targets = scanAll || state.domMode === DOM_MODE.native ? wrappers : wrappers.slice(-12);
+        const disclosures = targets.flatMap((wrapper) => getAnalysisDisclosures(wrapper)
+            .map((disclosure) => ({ ...disclosure, key: getReasoningKey(wrapper, disclosure) })));
+        let requested = 0;
+        let changed = false;
+        let verify = false;
+        const now = Date.now();
 
-        const targets = scanAll ? wrappers : wrappers.slice(-12);
-        let collapsed = 0;
-        let handledChanged = false;
-
-        for (const wrapper of targets) {
-            const disclosures = getAnalysisDisclosures(wrapper);
-
-            for (let index = 0; index < disclosures.length; index += 1) {
-                const disclosure = disclosures[index];
-                const key = getReasoningKey(wrapper, index);
-                if (!key) continue;
-
-                if (!force && state.handledReasoning.has(key)) continue;
-
-                if (markReasoningHandled(key)) {
-                    handledChanged = true;
+        for (const disclosure of disclosures) {
+            const { button, key } = disclosure;
+            if (!key) continue;
+            // Explicit Optimize clears manual overrides for all recognized blocks,
+            // including ones detached by a preceding parent collapse.
+            if (force) {
+                changed = rememberReasoning(key, false) || changed;
+                state.reasoningNodes.delete(button);
+            }
+            if (!button.isConnected || !state.root.contains(button) ||
+                button.closest('[hidden], [aria-hidden="true"], [data-cgpt-lco-hidden="1"]')) continue;
+            const open = state.domMode === DOM_MODE.native
+                ? button.getAttribute('aria-expanded') === 'true' : disclosure.open;
+            if (!state.handledReasoning.has(key)) changed = rememberReasoning(key, false) || changed;
+            let target = state.handledReasoning.get(key);
+            let record = state.reasoningNodes.get(button);
+            if (!record || record.key !== key || record.target !== target) {
+                record = { key, target, attempts: 0, manualUntil: 0, verifyAt: 0 };
+                state.reasoningNodes.set(button, record);
+            }
+            if (record.manualUntil) {
+                if (open === target) {
+                    record.manualUntil = 0;
+                } else if (now < record.manualUntil) {
+                    verify = true;
+                    continue;
+                } else {
+                    // Native handler did not accept the interaction. Do not fight it.
+                    changed = rememberReasoning(key, open) || changed;
+                    record.target = open;
+                    record.manualUntil = 0;
+                    target = open;
                 }
-
-                if (!disclosure.open) continue;
-
-                disclosure.button.click();
-                collapsed += 1;
             }
-        }
-
-        if (handledChanged) {
-            while (state.handledReasoning.size > 1000) {
-                const oldest = state.handledReasoning.values().next().value;
-                if (!oldest) break;
-                state.handledReasoning.delete(oldest);
+            if (open === target) {
+                record.verifyAt = 0;
+                continue;
             }
-            saveHandledReasoning();
+            if (record.verifyAt > now) {
+                verify = true;
+                continue;
+            }
+            if (record.attempts >= MAX_TOGGLE_ATTEMPTS) continue;
+            if (button.disabled || !button.isConnected) continue;
+            record.attempts += 1;
+            record.verifyAt = now + REASONING_VERIFY_MS;
+            button.click();
+            requested += open && !target ? 1 : 0;
+            verify = true;
         }
-
-        return collapsed;
+        if (changed) saveHandledReasoning();
+        if (verify) scheduleReasoning(REASONING_VERIFY_MS);
+        return requested;
     }
 
     function getAnalysisDisclosures(wrapper) {
         if (wrapper.matches(SELECTORS.modernTurn)) {
             return Array.from(
-                wrapper.querySelectorAll('button[aria-expanded][aria-labelledby]')
+                wrapper.querySelectorAll(MODERN_DISCLOSURE)
             )
                 .map((button) => getModernAnalysisDisclosure(button))
                 .filter(Boolean);
@@ -945,8 +1051,12 @@
             return null;
         }
 
-        if (header.firstElementChild !== button) return null;
-        if (button.closest('[data-chatgpt-composer]')) return null;
+        if (header.firstElementChild !== button ||
+            !header.classList.contains('group/activity-header') ||
+            !button.closest('[data-spacing="activity"]')) return null;
+        if (button.closest('[data-chatgpt-composer], [data-message-author-role="user"], [role="dialog"], [role="menu"], [data-agent-activity-file-link]')) return null;
+        const activityTurn = button.closest('[data-talvt-turn-state]');
+        if (activityTurn && activityTurn.getAttribute('data-talvt-turn-state') !== 'complete') return null;
 
         const labelId = button.getAttribute('aria-labelledby');
         const label = labelId ? document.getElementById(labelId) : null;
@@ -1080,6 +1190,8 @@
             keyboardShortcut: state.config.keyboardShortcut,
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
+            openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
+            version: '0.8.0',
             openReasoning: countOpenAnalyses(),
             streaming: isChatGPTStreaming(),
             safetyPaused: state.safetyPaused,
@@ -1112,7 +1224,8 @@
     function createPanel() {
         if (!state.config.showPanel || state.destroyed) return;
 
-        const mount = document.body || document.documentElement;
+        const mount = document.body;
+        if (!mount) return;
         if (state.panelHost) {
             if (!state.panelHost.isConnected || state.panelHost.parentNode !== mount) {
                 mount.appendChild(state.panelHost);
@@ -1380,7 +1493,7 @@
         state.panel.analysis.addEventListener('change', () => {
             state.config.autoCollapseAnalysis = state.panel.analysis.checked;
             saveConfig();
-            if (state.config.autoCollapseAnalysis) collapseOpenAnalyses(true, false);
+            if (state.config.autoCollapseAnalysis) scheduleReasoning();
             updatePanel();
         });
 
@@ -1468,6 +1581,8 @@
         resetObserver();
         clearOurMarks();
         document.removeEventListener('keydown', handleKeyboardShortcut, true);
+        document.removeEventListener('click', handleManualReasoning, true);
+        window.removeEventListener('load', start);
         document.getElementById(`${APP}-style`)?.remove();
         state.panelHost?.remove();
         state.panelHost = null;

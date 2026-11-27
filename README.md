@@ -1,6 +1,6 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.7.1-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.0-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
@@ -12,8 +12,8 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 
 - Detects the current ChatGPT native virtualization contract (`data-thread-find-target="conversation"` + `data-turn-key`) and does not fight ChatGPT's own virtualized turn window.
 - Keeps legacy turn hiding/restoration and `content-visibility` as a compatibility fallback for the previous conversation DOM.
-- Automatically normalizes each reasoning/analysis block only once. If a block is open the first time the script sees it, it is collapsed; if it is already closed, it is simply marked as handled.
-- After a reasoning block has been handled once, opening it manually does not trigger another automatic close. Later reasoning blocks are handled independently.
+- Remembers the desired open/closed state per reasoning/activity disclosure and restores it when ChatGPT remounts a virtualized turn.
+- Trusted manual clicks update the preference. Automatic clicks are verified and limited to two attempts per mounted button, so rejected toggles cannot loop.
 - The panel header includes an always-visible **Optimize** shortcut. Manual Optimize performs a one-shot force cleanup: it optimizes the DOM and closes every reasoning block that is currently open, even if that block was already handled.
 - Shows a compact 2.6-second feedback toast after Optimize, DOM-only optimization, reasoning-history reset, or a DOM safety event.
 - Includes a **DOM only** action for optimizing old conversation turns without touching reasoning blocks.
@@ -23,7 +23,7 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 - Avoids automatic reasoning collapse while ChatGPT is actively streaming a response, including the current `role="status"[aria-busy="true"]` marker.
 - Runs a conservative DOM self-check and pauses destructive automation if the expected conversation-root structure changes.
 - Reasoning detection does **not** depend on labels such as `Analiz edildi`, `Reasoned`, or another UI language.
-- Avoids watching streamed token changes with a heavy subtree observer.
+- Uses a filtered, coalesced structural observer and skips automatic disclosure changes during streaming; a lightweight route/streaming poll catches transitions.
 - Preserves scroll position when old turns are hidden or restored.
 - Includes a small floating control panel.
 - Turkish UI when ChatGPT/browser language is Turkish; English UI otherwise.
@@ -47,34 +47,21 @@ If you installed an older manual copy that used a different `@namespace`, Tamper
 | Reveal step | `20` | Number of older turns restored per click |
 | Auto threshold | `80` | Automatic turn optimization starts at this conversation size |
 | Automatic | On | Automatically applies long-conversation optimization |
-| CV | On | Enables native `content-visibility` optimization |
-| Reasoning | On | Processes each reasoning/analysis block once, then leaves later manual opens alone |
+| CV | Off (new installations) | Optional legacy-only `content-visibility`; never applied to native virtualization |
+| Reasoning | On | Collapses new reasoning blocks and restores manually chosen states after remount |
 | Shortcut | On | Enables `Alt+Shift+O` for full Optimize |
 
 Settings are stored locally in the browser using `localStorage`. Per-reasoning handled keys use `sessionStorage`. Obsolete v0.4.x manual-reasoning session keys are removed automatically.
 
 ## How reasoning collapse works
 
-Automatic reasoning cleanup is **one-shot per block**, not a permanent enforcement loop.
+Automatic reasoning cleanup stores the **desired disclosure state**, not just a handled flag. New completed reasoning/activity disclosures default to closed. Trusted manual clicks update that preference; the script reconciles it after virtualization remounts, without using generated React label IDs or translated text.
 
-Each reasoning disclosure gets a stable session key derived from the current conversation path, turn ID, and disclosure position. The first time the script recognizes that block:
+The key combines the conversation path, stable turn/message identity and the disclosure's structural address within that message. The current activity-header contract is restricted to conversation activity stacks and excludes composer, user-message, menu and dialog controls. Structural addresses are stable for the supplied completed-turn layout; a future layout change can require another compatibility update.
 
-- if it is open, the script collapses it once and marks it as handled;
-- if it is already closed, the script only marks it as handled.
+A click is checked after the native component updates. Automatic retries are bounded per mounted button. Streaming, pause, route changes and unknown structure prevent automatic clicks. Manual Optimize resets the recognized disclosures to closed; the DOM-only action does not explicitly change disclosure preferences. In native mode neither Optimize action jumps to the bottom or hides turns.
 
-After that, automatic checks skip the block. This means you can open an older reasoning section to read it and the periodic optimizer will not close it again. A reasoning block that appears in a later turn has a different key and gets its own one-time automatic cleanup.
-
-Handled keys are stored in `sessionStorage`, so navigation between chats in the same tab is remembered without creating permanent browser storage.
-
-The **Optimize** button is intentionally different: it is an explicit one-shot override. Pressing it closes all reasoning blocks that are currently open, including blocks you previously reopened manually, and also runs the normal DOM optimization. After that click, normal one-shot behavior resumes.
-
-Automatic reasoning collapse is skipped while ChatGPT exposes a streaming-state marker. The handled key is not recorded during that skip, so the block remains eligible for its normal one-shot cleanup after streaming finishes.
-
-The **DOM only** action applies the long-conversation DOM optimization without closing reasoning blocks. The header Optimize shortcut and `Alt+Shift+O` continue to perform the full force cleanup.
-
-The panel displays current hidden-turn, handled-reasoning, and open-reasoning counts. Optimize and related manual actions show a short feedback message for about 2.6 seconds.
-
-Reasoning detection does not match translated labels such as `Analiz edildi` or `Reasoned`. On the current UI it uses the structural disclosure contract `button[aria-expanded][aria-labelledby]` inside a `data-turn-key` turn; the legacy detector remains as a fallback. If ChatGPT changes the relevant DOM structure, the detector is designed to fail closed instead of clicking unrelated controls.
+Preferences are stored in sessionStorage (up to 4,000 entries). The previous handled-only history cannot identify manual choices, so v0.8 starts a fresh reasoning history; local configuration is retained. The reset action clears the new history. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
 
 ## Console API
 
@@ -120,10 +107,13 @@ If something stops working, open a [bug report](https://github.com/Cynrath/chatg
 
 ## Development
 
-The repository includes a GitHub Actions syntax check for the userscript. For a local syntax check:
+GitHub Actions runs syntax, metadata and Chromium fixture regression checks. For local validation (Node.js 22+):
 
 ```bash
 node --check chatgpt-long-conversation-dom-optimizer.user.js
+npm install --no-save --no-package-lock playwright@1.56.1
+npx playwright install chromium
+node --test tests/optimizer.test.cjs
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.

@@ -19,6 +19,12 @@ jobs:
           node-version: 22
       - name: Check JavaScript syntax
         run: node --check chatgpt-long-conversation-dom-optimizer.user.js
+      - name: Install browser test dependencies
+        run: |
+          npm install --no-save --no-package-lock playwright@1.56.1
+          npx playwright install --with-deps chromium
+      - name: Run DOM regression tests
+        run: node --test tests/optimizer.test.cjs
       - name: Validate required metadata
         shell: bash
         run: |

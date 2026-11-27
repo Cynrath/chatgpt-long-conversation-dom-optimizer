@@ -14,6 +14,9 @@ Contributions are welcome, especially fixes for ChatGPT DOM changes and browser 
 
 ```bash
 node --check chatgpt-long-conversation-dom-optimizer.user.js
+npm install --no-save --no-package-lock playwright@1.56.1
+npx playwright install chromium
+node --test tests/optimizer.test.cjs
 ```
 
 ## Bug reports

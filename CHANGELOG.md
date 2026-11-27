@@ -2,6 +2,22 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.0] - 2026-11-27
+
+### Fixed
+
+- Preserve open/closed reasoning preferences across native virtualized remounts; track trusted manual interactions and verify native toggles with bounded retries.
+- Scope current disclosure detection to completed activity headers; use message-relative structural keys instead of a flat disclosure index or generated React IDs.
+- Never move the native conversation scroll position or apply legacy turn hiding/content visibility in native mode.
+- Honor pause, streaming and route guards; clear stale marks and timers on DOM changes.
+- Start after document load, prevent duplicate instances and exclude iframes.
+
+### Changed
+
+- Replace handled-only session history with desired-state history; retain existing local configuration. Legacy content-visibility defaults off for new installs.
+- Use coalesced structural observation and route/streaming transition checks rather than periodic full disclosure scans.
+- Add Chromium regression fixtures for remounts, manual preferences, streaming, failed toggles, pause, native scroll and navigation.
+
 ## [0.7.1] - 2026-10-10
 
 ### Fixed
