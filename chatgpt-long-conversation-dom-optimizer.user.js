@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.3
+// @version      0.8.4
 // @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
@@ -71,6 +71,21 @@
             '[data-streaming="true"]',
         ].join(', '),
     });
+
+    // Selectors must remain valid in real browsers. CSS forbids nesting :has().
+    // Use a single relative selector through the row and its header to the button.
+    const ACTIVITY_GUARD_SELECTORS = (() => {
+        const header = ACTIVITY_HEADER + ':not([' + OPEN_ATTR + '])';
+        const button = MODERN_DISCLOSURE + ':not([aria-haspopup]):not([aria-disabled="true"]):not(:disabled)';
+        const scope = SELECTORS.modernConversation + '[' + LOCK_ATTR + '="1"] ' +
+            '[data-talvt-turn-state="complete"] ' + ACTIVITY_STACK + ' ';
+        const excluded = USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE;
+        const exclude = ':not(:is(' + excluded + ', :is(' + excluded + ') *))';
+        return Object.freeze([
+            scope + header + ':has(> ' + button + ') + ' + NATIVE_BODY + exclude,
+            scope + 'div:has(> ' + header + ' > ' + button + ') + div:has(> ' + ACTIVITY_STACK + ')' + exclude,
+        ]);
+    })();
 
     const DEFAULT_CONFIG = Object.freeze({
         keepRecent: 40,
@@ -503,13 +518,33 @@
         return null;
     }
 
+    function hasActivityGuardStyles() {
+        try {
+            const sheet = document.getElementById(APP + '-style')?.sheet;
+            if (!sheet || !ACTIVITY_GUARD_SELECTORS.every(selector =>
+                window.CSS?.supports('selector(' + selector + ')'))) return false;
+            // CSSOM silently omits invalid rules. Do not activate the one-shot
+            // guard or claim it is working unless both rules actually exist.
+            const rules = Array.from(sheet.cssRules).filter(rule =>
+                rule.selectorText?.includes('[' + LOCK_ATTR + '=') &&
+                rule.style?.getPropertyValue('display') === 'none' &&
+                rule.style?.getPropertyPriority('display') === 'important');
+            return rules.length === ACTIVITY_GUARD_SELECTORS.length;
+        } catch {
+            return false;
+        }
+    }
+
     function syncNativeGuard() {
         if (!state.root?.isConnected) return;
         const enabled = state.domMode === DOM_MODE.native && state.config.autoCollapseAnalysis &&
             !state.paused && !state.safetyPaused && currentRouteKey() === state.routeKey &&
-            Boolean(window.CSS?.supports('selector(:has(> div))'));
-        if (enabled) state.root.setAttribute(LOCK_ATTR, '1');
-        else state.root.removeAttribute(LOCK_ATTR);
+            hasActivityGuardStyles();
+        if (enabled) {
+            if (state.root.getAttribute(LOCK_ATTR) !== '1') state.root.setAttribute(LOCK_ATTR, '1');
+        } else if (state.root.hasAttribute(LOCK_ATTR)) {
+            clearNativeGuard();
+        }
     }
 
     function clearNativeGuard() {
@@ -730,18 +765,9 @@
 
         const style = document.createElement('style');
         style.id = `${APP}-style`;
-        const guardedHeader = ACTIVITY_HEADER + ':not([' + OPEN_ATTR + ']):has(> ' +
-            MODERN_DISCLOSURE + ':not([aria-haspopup]):not([aria-disabled="true"]))';
-        const scope = SELECTORS.modernConversation + '[' + LOCK_ATTR + '="1"] ' +
-            '[data-talvt-turn-state="complete"] ' + ACTIVITY_STACK + ' ';
-        const excluded = USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE;
-        const exclude = ':not(:is(' + excluded + ', :is(' + excluded + ') *))';
-        // CSS is applied before virtualizer measurement, rather than after a
-        // delayed click/animation. Only known activity bodies are affected.
-        const nestedBody = scope + guardedHeader + ' + ' + NATIVE_BODY + exclude;
-        const rowBody = scope + 'div:has(> ' + guardedHeader + ') + div:has(> ' + ACTIVITY_STACK + ')' + exclude;
+        // Separate rules so one invalid selector cannot discard the other.
         style.textContent = `
-            ${nestedBody}, ${rowBody} { display: none !important; }
+            ${ACTIVITY_GUARD_SELECTORS.map(selector => selector + ' { display: none !important; }').join('\n')}
             [${HIDDEN_ATTR}="1"] { display: none !important; }
             ${SELECTORS.legacyThread}[${CV_ATTR}="1"] ${SELECTORS.legacyTurn} {
                 content-visibility: auto !important;
@@ -1454,8 +1480,10 @@
 
     function collectDisclosureDiagnostics() {
         const result = {
-            version: '0.8.3',
+            version: '0.8.4',
             mode: state.domMode,
+            activityGuardStylesReady: hasActivityGuardStyles(),
+            activityGuardActive: state.root?.getAttribute(LOCK_ATTR) === '1',
             streaming: isChatGPTStreaming(),
             paused: state.paused,
             safetyPaused: state.safetyPaused,
@@ -1478,7 +1506,9 @@
             }
             for (const disclosure of getAnalysisDisclosures(wrapper)) {
                 result.recognized += 1;
-                if (guardedDisclosure(disclosure) && !disclosure.button.parentElement.hasAttribute(OPEN_ATTR)) {
+                const guardedBody = guardedDisclosure(disclosure);
+                if (guardedBody && !disclosure.button.parentElement.hasAttribute(OPEN_ATTR) &&
+                    getComputedStyle(guardedBody).display === 'none') {
                     result.visuallyLocked += 1;
                     if (disclosure.open) result.nativeOpenButLocked += 1;
                 }
@@ -1541,7 +1571,7 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.3',
+            version: '0.8.4',
             autoCompactWriting: state.config.autoCompactWriting,
             autoCompactCode: state.config.autoCompactCode,
             compact: collectCompactStats(),

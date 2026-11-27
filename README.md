@@ -1,6 +1,6 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.8.3-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.4-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
@@ -66,11 +66,11 @@ A click is checked after the native component updates. Automatic retries are bou
 
 Preferences are stored in sessionStorage (up to 4,000 entries). The previous handled-only history cannot identify manual choices, so v0.8 starts a fresh reasoning history; local configuration is retained. The reset action clears the new history. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
 
-## Scroll stability (v0.8.3)
+## Scroll stability (v0.8.4)
 
 Native virtualization may recreate a previously closed disclosure as open and remeasure its expanded height before a delayed native click closes it. Repeating this on each mount can cause a scroll loop. For the verified completed activity stack layout, the optimizer now applies a narrowly scoped pre-layout CSS guard to the native activity body and requests a native close at most once per stable reasoning key during this page lifetime. The original header remains available. If React remounts it as expanded, the body stays visually closed without another automatic click. A trusted click on an already-native-open but visually locked header releases the guard without toggling the native state closed. The native aria-expanded value remains owned by ChatGPT; diagnostics distinguish visual lock from native expansion.
 
-Manual opening is scoped to the currently mounted control. No automatic opening click is replayed on scroll or remount. Only the verified nested animation body and row-sibling activity stack are CSS guarded; normal messages, users, editors and unknown bodies are not hidden. Pause, safety failure, disabling Reasoning, route changes and destroy release the guard. No scrollTop writes, virtualizer height overrides, React internals or attribute spoofing are used in native mode. CSS support for :has is required for the pre-layout guard.
+Manual opening is scoped to the currently mounted control. No automatic opening click is replayed on scroll or remount. Only the verified nested animation body and row-sibling activity stack are CSS guarded; normal messages, users, editors and unknown bodies are not hidden. Pause, safety failure, disabling Reasoning, route changes and destroy release the guard. No scrollTop writes, virtualizer height overrides, React internals or attribute spoofing are used in native mode. CSS support for :has is required for the pre-layout guard. v0.8.4 fixes the invalid nested :has() selector that caused Chromium to discard the entire v0.8.3 guard rule. Independent valid selectors are checked using CSS.supports and CSSOM before the guard is activated. Diagnostics report activityGuardStylesReady and activityGuardActive.
 
 ## Current activity header compatibility (v0.8.2)
 

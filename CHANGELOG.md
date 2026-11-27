@@ -2,6 +2,19 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.4] - 2026-11-27
+
+### Fixed
+
+- Remove invalid nested CSS :has() that caused Chromium to discard both v0.8.3 activity guard selectors.
+- Emit separate CSS rules and validate support and CSSOM rule presence before activating the once-per-key lock.
+- Report actual computed hidden activity bodies and guard readiness in diagnostics.
+
+### Verification
+
+- Sanitized November 27 DOM snapshot: 17 expanded activity bodies; original selector hid 0, corrected selector hid all 17 in Chromium.
+- Retain the previously failing five-remount regression and add browser assertions for CSS rule parsing, user-content exclusion, and fail-closed behavior.
+
 ## [0.8.3] - 2026-11-27
 
 ### Fixed

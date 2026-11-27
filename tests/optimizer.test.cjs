@@ -214,7 +214,7 @@ test('writing controls use native toggles, preserve manual choices and exclude u
     assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
     const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
-    assert.equal(stats.version,'0.8.3');
+    assert.equal(stats.version,'0.8.4');
     assert.equal(stats.handledReasoning,0);
     assert.equal(stats.compact.writing,2);
     assert.equal(stats.compact.code,1);
@@ -334,6 +334,8 @@ test('real activity body stays visually closed across repeated remounts without 
     await p.waitForTimeout(3200);
     assert.deepEqual(await p.evaluate(() => window.activityOrder),['inner','outer']);
     const d = await p.evaluate(() => ChatGPTDOMOptimizer.diagnose());
+    assert.equal(d.activityGuardStylesReady,true);
+    assert.equal(d.activityGuardActive,true);
     assert.equal(d.open,0);
     assert.equal(d.nativeOpenButLocked,2);
     assert.equal(d.onceClosedKeys,2);
@@ -349,4 +351,39 @@ test('real activity body stays visually closed across repeated remounts without 
     assert.equal(await p.locator('[data-cgpt-lco-activity-lock]').count(),1);
     await p.evaluate(() => ChatGPTDOMOptimizer.destroy());
     assert.equal(await p.locator('[data-cgpt-lco-activity-lock], [data-cgpt-lco-manual-open]').count(),0);
+});
+
+
+test('activity guard selectors are accepted by CSSOM and exclude user content', async t => {
+    const p = await pageFor(t);
+    await nestedActivityFixture(p,'css');
+    await p.evaluate(() => {
+        const user = document.querySelector('[data-turn-key="css"]').cloneNode(true);
+        user.dataset.turnKey = 'user-css';
+        user.setAttribute('data-message-author-role','user');
+        for (const el of user.querySelectorAll('[id]')) el.id += '-user';
+        for (const el of user.querySelectorAll('[aria-labelledby]')) {
+            el.setAttribute('aria-labelledby',el.getAttribute('aria-labelledby') + '-user');
+        }
+        document.querySelector('[data-thread-find-target="conversation"]').append(user);
+    });
+    await start(p);
+    const r = await p.evaluate(() => {
+        const sheet = document.querySelector('#cgpt-lco-style').sheet;
+        const rules = Array.from(sheet.cssRules).filter(rule => rule.selectorText?.includes('[data-cgpt-lco-activity-lock='));
+        const bodies = [...document.querySelectorAll('[data-turn-key="user-css"] .row-body, [data-turn-key="user-css"] .overflow-hidden')];
+        return {count:rules.length, supported:rules.every(rule => CSS.supports('selector(' + rule.selectorText + ')')), userDisplays:bodies.map(el => getComputedStyle(el).display), diagnostic:ChatGPTDOMOptimizer.diagnose()};
+    });
+    assert.equal(r.count,2);
+    assert.equal(r.supported,true);
+    assert.deepEqual(r.userDisplays,['block','block']);
+    assert.equal(r.diagnostic.activityGuardStylesReady,true);
+    assert.equal(r.diagnostic.activityGuardActive,true);
+    await p.evaluate(() => {
+        const sheet = document.querySelector('#cgpt-lco-style').sheet;
+        const idx = Array.from(sheet.cssRules).findIndex(rule => rule.selectorText?.includes('[data-cgpt-lco-activity-lock='));
+        sheet.deleteRule(idx);
+    });
+    await p.waitForFunction(() => !ChatGPTDOMOptimizer.diagnose().activityGuardActive);
+    assert.equal(await p.evaluate(() => ChatGPTDOMOptimizer.diagnose().activityGuardStylesReady),false);
 });
