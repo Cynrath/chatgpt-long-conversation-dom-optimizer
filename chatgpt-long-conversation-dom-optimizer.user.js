@@ -65,6 +65,7 @@
         legacyTurn: 'section[data-testid^="conversation-turn-"][data-turn]',
         streaming: [
             '[data-thread-find-target="conversation"] [role="status"][aria-busy="true"]',
+            '[data-thread-find-target="conversation"] [data-response-starting]',
             '[data-testid="stop-button"]',
             '[data-testid="composer-stop-button"]',
             '[data-is-streaming="true"]',
@@ -287,7 +288,7 @@
             // The virtualizer can reuse an existing turn without adding a node.
             // Periodic recovery complements the filtered observer, including after
             // a missed hydration/visibility change, without modifying scroll.
-            if (!streaming && (streamingEnded ||
+            if ((!streaming || state.domMode === DOM_MODE.native) && (streamingEnded ||
                 Date.now() - state.lastReasoningScan >= DISCLOSURE_RECOVERY_MS)) {
                 scheduleReasoning();
             }
@@ -597,14 +598,14 @@
             if (target) state.manualOpenNodes.set(button, key);
             else state.manualOpenNodes.delete(button);
         }
-        if (body) {
+        if (body || disclosure.earlierActivity) {
             const header = button.parentElement;
             if (target) header.setAttribute(OPEN_ATTR, '1');
             else header.removeAttribute(OPEN_ATTR);
             // React may already have remounted this disclosure as expanded.
             // Reveal the existing native body without toggling it closed again.
             // This is only a trusted user gesture on a verified activity header.
-            if (target && disclosure.open) {
+            if (body && target && disclosure.open) {
                 event.preventDefault();
                 event.stopImmediatePropagation();
             }
@@ -888,7 +889,8 @@
     function observeRoot(root) {
         const relevant = [SELECTORS.modernTurn, SELECTORS.legacyWrapper, MODERN_DISCLOSURE, COMPACT_TOGGLE, COMPACT_SURFACE,
             '[data-talvt-turn-state]', ACTIVITY_STACK, ACTIVITY_HEADER,
-            '[data-chatgpt-agent-turn-start]', 'span.block'].join(', ');
+            '[data-chatgpt-agent-turn-start]', '[data-chatgpt-assistant-response]',
+            '[data-response-starting]', 'span.block'].join(', ');
         state.observer = new MutationObserver((records) => {
             if (state.destroyed || state.paused || currentRouteKey() !== state.routeKey) return;
             if (state.domMode === DOM_MODE.legacy &&
@@ -906,7 +908,8 @@
             childList: true, subtree: true, attributes: true,
             attributeFilter: ['aria-expanded', 'aria-busy', 'aria-labelledby', 'aria-controls',
                 'aria-hidden', 'hidden', 'data-talvt-turn-state', 'data-turn-key',
-                'data-content-search-turn-key', 'data-spacing'],
+                'data-content-search-turn-key', 'data-spacing', 'data-chatgpt-assistant-response',
+                'data-response-starting', 'data-chatgpt-agent-turn-start'],
         });
     }
 
@@ -1194,14 +1197,19 @@
     function collapseOpenAnalyses(scanAll = false, force = false, reasoningOnly = false) {
         if (state.destroyed || state.safetyPaused || (!force && state.paused) ||
             (!force && !automationEnabled()) ||
-            currentRouteKey() !== state.routeKey || isChatGPTStreaming() ||
+            currentRouteKey() !== state.routeKey ||
             !state.root?.isConnected || !runDomSelfCheck(false)) return 0;
 
+        const streaming = isChatGPTStreaming();
+        if (streaming && state.domMode !== DOM_MODE.native) return 0;
         state.lastReasoningScan = Date.now();
         const wrappers = getWrappers();
-        const targets = scanAll || state.domMode === DOM_MODE.native ? wrappers : wrappers.slice(-12);
+        const targets = streaming
+            ? wrappers.filter(wrapper => wrapper.querySelector('[data-talvt-turn-state="in_progress"]'))
+            : (scanAll || state.domMode === DOM_MODE.native ? wrappers : wrappers.slice(-12));
         const disclosures = targets.flatMap((wrapper) =>
-            (reasoningOnly ? getAnalysisDisclosures(wrapper) : getManagedDisclosures(wrapper))
+            (reasoningOnly || streaming ? getAnalysisDisclosures(wrapper) : getManagedDisclosures(wrapper))
+                .filter(disclosure => !streaming || disclosure.earlierActivity)
                 .filter((disclosure) => disclosure.kind
                     ? compactEnabled(disclosure.kind)
                     : force || state.config.autoCollapseAnalysis)
@@ -1215,7 +1223,7 @@
         let verify = false;
         const now = Date.now();
 
-        if (force) {
+        if (force && !streaming) {
             state.manualOpenNodes = new WeakMap();
             state.root.querySelectorAll('[' + OPEN_ATTR + ']').forEach(el => el.removeAttribute(OPEN_ATTR));
             const prefix = location.pathname + ':';
@@ -1235,6 +1243,8 @@
             // Explicit Optimize clears manual overrides for all recognized blocks,
             // including ones detached by a preceding parent collapse.
             if (force) {
+                state.manualOpenNodes.delete(button);
+                button.parentElement.removeAttribute(OPEN_ATTR);
                 changed = rememberReasoning(key, false) || changed;
                 state.reasoningNodes.delete(button);
             }
@@ -1343,6 +1353,31 @@
         return disclosures;
     }
 
+    // A native turn can contain an already finished tool activity, an assistant
+    // response, and a new active phase. Only recognize earlier nested activity
+    // when a distinct later assistant response proves that its phase has ended.
+    // Never infer completion from localized labels, generated class names, or
+    // the mere presence of a collapsible body.
+    function isEarlierNativeActivity(button, activityTurn) {
+        if (activityTurn?.getAttribute('data-talvt-turn-state') !== 'in_progress') return false;
+        const stack = activityTurn.querySelector(':scope > ' + ACTIVITY_STACK);
+        const item = button.closest('[data-spacing="item"]');
+        if (!stack || !item || !stack.contains(item)) return false;
+        const header = button.parentElement;
+        const body = header.nextElementSibling;
+        if (body && !body.matches(NATIVE_BODY)) return false;
+        if (button.getAttribute('aria-expanded') === 'true' && !body) return false;
+        let row = item;
+        while (row.parentElement && row.parentElement !== stack) row = row.parentElement;
+        if (row.parentElement !== stack || !row.querySelector('[data-chatgpt-agent-turn-start]')) return false;
+        if (row.querySelector('[data-chatgpt-assistant-response], [data-response-starting]')) return false;
+        for (let later = row.nextElementSibling; later; later = later.nextElementSibling) {
+            if (later.matches('[data-chatgpt-assistant-response]') ||
+                later.querySelector('[data-chatgpt-assistant-response]')) return true;
+        }
+        return false;
+    }
+
     function getModernAnalysisDisclosure(button) {
         if (!(button instanceof HTMLButtonElement) || button.disabled) return null;
 
@@ -1361,7 +1396,9 @@
             button.hasAttribute('aria-haspopup') || button.getAttribute('aria-disabled') === 'true') return null;
 
         const activityTurn = button.closest('[data-talvt-turn-state]');
-        if (activityTurn && activityTurn.getAttribute('data-talvt-turn-state') !== 'complete') return null;
+        const earlierActivity = isEarlierNativeActivity(button, activityTurn);
+        if (activityTurn && activityTurn.getAttribute('data-talvt-turn-state') !== 'complete' &&
+            !earlierActivity) return null;
         const activityStack = button.closest(ACTIVITY_STACK);
         // The real outer thinking header is inside a separate flex row.
         // Its body is a sibling of that row, not a sibling of the header.
@@ -1379,7 +1416,7 @@
             return null;
         }
 
-        return { button, open: expanded === 'true' };
+        return { button, open: expanded === 'true', earlierActivity };
     }
 
     function getLegacyAnalysisDisclosure(summary) {

@@ -2,6 +2,14 @@
 
 All notable changes to this project are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Reconcile an earlier nested native activity during an in-progress turn when a later assistant response establishes a completed phase; keep the active phase and unrelated controls untouched.
+- Observe assistant-response and response-starting markers, and retain the current mounted manual open across completion.
+- Add a synthetic multi-phase browser regression without recording private conversation content.
+
 ## [0.8.4] - 2026-11-27
 
 ### Fixed
