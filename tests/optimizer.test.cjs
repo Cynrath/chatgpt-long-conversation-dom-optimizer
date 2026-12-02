@@ -387,3 +387,59 @@ test('activity guard selectors are accepted by CSSOM and exclude user content', 
     await p.waitForFunction(() => !ChatGPTDOMOptimizer.diagnose().activityGuardActive);
     assert.equal(await p.evaluate(() => ChatGPTDOMOptimizer.diagnose().activityGuardStylesReady),false);
 });
+
+
+test('earlier nested activity closes during an active turn only after a later assistant response', async t => {
+    const p = await pageFor(t);
+    await p.evaluate(() => {
+        document.body.insertAdjacentHTML('beforeend','<button data-testid="stop-button"></button>');
+        makeTurn('previous','prev');
+        const turn = document.createElement('div');
+        turn.dataset.turnKey = 'multi-phase';
+        turn.innerHTML = '<div data-talvt-turn-state="in_progress"><div data-spacing="activity"></div></div>';
+        const stack = turn.querySelector('[data-spacing="activity"]');
+        window.addActivityPhase = id => {
+            const row = document.createElement('div');
+            row.innerHTML = '<span hidden data-chatgpt-agent-turn-start></span><div data-spacing="item"><div><div class="group/activity-header"><button aria-expanded="true" aria-labelledby="' + id + '"></button><span id="' + id + '"><span aria-live="polite">Activity</span></span></div><div class="overflow-hidden motion-reduce:aria-hidden:h-0!" style="height:auto">Body</div></div></div>';
+            const button = row.querySelector('button');
+            button.dataset.clicks = '0';
+            button.addEventListener('click', () => {
+                button.dataset.clicks = String(Number(button.dataset.clicks) + 1);
+                const open = button.getAttribute('aria-expanded') !== 'true';
+                button.setAttribute('aria-expanded', String(open));
+                button.parentElement.nextElementSibling.style.display = open ? '' : 'none';
+            });
+            stack.append(row);
+        };
+        window.appendAssistantPhase = () => {
+            const row = document.createElement('div');
+            row.innerHTML = '<div data-chatgpt-assistant-response>Partial answer</div>';
+            stack.append(row);
+        };
+        addActivityPhase('earlier');
+        document.querySelector('[data-thread-find-target="conversation"]').append(turn);
+    });
+    await start(p);
+    await p.waitForTimeout(450);
+    assert.equal(await p.locator('[aria-labelledby="earlier"]').getAttribute('aria-expanded'),'true');
+    await p.evaluate(() => {
+        appendAssistantPhase();
+        addActivityPhase('current');
+        document.querySelector('[data-turn-key="multi-phase"] [data-spacing="activity"]').insertAdjacentHTML('beforeend','<div><span data-response-starting role="status">Pending</span></div>');
+    });
+    await p.waitForFunction(() => document.querySelector('[aria-labelledby="earlier"]').getAttribute('aria-expanded') === 'false');
+    assert.equal(await p.locator('[aria-labelledby="current"]').getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator('[aria-labelledby="prev"]').getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator('[aria-labelledby="earlier"]').getAttribute('data-clicks'),'1');
+    await p.locator('[aria-labelledby="earlier"]').click();
+    await p.waitForTimeout(400);
+    assert.equal(await p.locator('[aria-labelledby="earlier"]').getAttribute('aria-expanded'),'true');
+    await p.evaluate(() => {
+        document.querySelector('[data-testid="stop-button"]').remove();
+        document.querySelector('[data-response-starting]').remove();
+        document.querySelector('[data-turn-key="multi-phase"] [data-talvt-turn-state]').setAttribute('data-talvt-turn-state','complete');
+    });
+    await p.waitForFunction(() => document.querySelector('[aria-labelledby="current"]').getAttribute('aria-expanded') === 'false');
+    assert.equal(await p.locator('[aria-labelledby="earlier"]').getAttribute('aria-expanded'),'true');
+    assert.equal(await p.locator('[aria-labelledby="earlier"]').evaluate(button => getComputedStyle(button.parentElement.nextElementSibling).display),'block');
+});
