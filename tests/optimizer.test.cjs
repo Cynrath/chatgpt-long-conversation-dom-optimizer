@@ -214,7 +214,7 @@ test('writing controls use native toggles, preserve manual choices and exclude u
     assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
     const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
-    assert.equal(stats.version,'0.8.4');
+    assert.equal(stats.version,'0.8.5');
     assert.equal(stats.handledReasoning,0);
     assert.equal(stats.compact.writing,2);
     assert.equal(stats.compact.code,1);
