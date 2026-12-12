@@ -10,6 +10,13 @@ All notable changes to this project are documented here.
 - Observe assistant-response and response-starting markers, and retain the current mounted manual open across completion.
 - Add a synthetic multi-phase browser regression without recording private conversation content.
 
+## [0.8.5]
+
+- Compact verified native analysis bodies during active streaming and after completion.
+- Preserve trusted manual opens on mounted controls, including through completion.
+- Exclude mixed outer activity/answer containers; avoid native clicks on live activity-only outer rows.
+- Clarify why CV is unavailable with native virtualization and extend regression coverage.
+
 ## [0.8.4] - 2026-11-27
 
 ### Fixed

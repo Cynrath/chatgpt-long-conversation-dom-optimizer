@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.4
+// @version      0.8.5
 // @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
@@ -50,6 +50,9 @@
     const LOCK_ATTR = `data-${APP}-activity-lock`;
     const OPEN_ATTR = `data-${APP}-manual-open`;
     const NATIVE_BODY = 'div[class~="overflow-hidden"][class~="motion-reduce:aria-hidden:h-0!"]';
+    const ACTIVE_OR_COMPLETE = '[data-talvt-turn-state]:is([data-talvt-turn-state="complete"], [data-talvt-turn-state="in_progress"])';
+    const ACTIVITY_ROW_BODY = ':scope > :is([data-spacing="activity"], [data-spacing="item"])';
+    const RESPONSE_CONTENT = '[data-chatgpt-assistant-response], [data-response-body], [data-markdown-text-style="assistant-message"]';
 
     const DOM_MODE = Object.freeze({
         native: 'native-virtualized',
@@ -79,12 +82,13 @@
         const header = ACTIVITY_HEADER + ':not([' + OPEN_ATTR + '])';
         const button = MODERN_DISCLOSURE + ':not([aria-haspopup]):not([aria-disabled="true"]):not(:disabled)';
         const scope = SELECTORS.modernConversation + '[' + LOCK_ATTR + '="1"] ' +
-            '[data-talvt-turn-state="complete"] ' + ACTIVITY_STACK + ' ';
+            ACTIVE_OR_COMPLETE + ' ' + ACTIVITY_STACK + ' ';
         const excluded = USER_CONTEXT + ', ' + EXCLUDED_CONTEXT + ', ' + COMPACT_SURFACE;
         const exclude = ':not(:is(' + excluded + ', :is(' + excluded + ') *))';
+        const noResponse = ':not(:has(' + RESPONSE_CONTENT + '))';
         return Object.freeze([
-            scope + header + ':has(> ' + button + ') + ' + NATIVE_BODY + exclude,
-            scope + 'div:has(> ' + header + ' > ' + button + ') + div:has(> ' + ACTIVITY_STACK + ')' + exclude,
+            scope + header + ':has(> ' + button + ') + ' + NATIVE_BODY + noResponse + exclude,
+            scope + 'div:has(> ' + header + ' > ' + button + ') + div:has(> :is([data-spacing="activity"], [data-spacing="item"]))' + noResponse + exclude,
         ]);
     })();
 
@@ -135,7 +139,7 @@
             compactCode: 'Code',
             compactCodeTitle: 'Compact code blocks only when a verified native code-body toggle exists',
             compactStats: (count, open) => `Compact ${count} | open ${open}`,
-            reasoningTitle: 'Keep completed activity bodies closed across scrolling; manual opens apply to the current mounted block',
+            reasoningTitle: 'Keep active and completed activity bodies closed; manual opens apply to the current mounted block',
             forceOptimizeTitle: 'Optimize DOM and close supported reasoning and enabled compact blocks (Alt+Shift+O)',
             domOnlyTitle: 'Optimize old conversation DOM without changing reasoning blocks',
             shortcut: 'Shortcut',
@@ -149,7 +153,7 @@
             safetyPaused: 'Safety pause: ChatGPT DOM structure changed',
             safetyRestored: 'DOM structure check passed; optimizer resumed',
             noConversation: 'Conversation DOM is not ready yet',
-            cvTitle: 'Use native content-visibility for off-screen rendered turns',
+            cvTitle: 'Legacy DOM only: unavailable when ChatGPT native virtualization is active',
             collapsePanel: 'Collapse panel',
             expandPanel: 'Expand panel',
         },
@@ -185,7 +189,7 @@
             compactCode: 'Kod',
             compactCodeTitle: 'Yalnızca doğrulanmış yerel kod daraltma düğmesi olan blokları daralt',
             compactStats: (count, open) => `Compact ${count} | açık ${open}`,
-            reasoningTitle: 'Tamamlanan analizleri kaydırırken kapalı tutar; manuel açma mevcut blokta geçerlidir',
+            reasoningTitle: 'Devam eden ve tamamlanan analizleri kapalı tutar; manuel açma mevcut blokta geçerlidir',
             forceOptimizeTitle: 'DOM’u optimize et; reasoning ve etkin compact bloklarını kapat (Alt+Shift+O)',
             domOnlyTitle: 'Reasoning bloklarına dokunmadan eski sohbet DOM’unu optimize et',
             shortcut: 'Kısayol',
@@ -199,7 +203,7 @@
             safetyPaused: 'Güvenlik duraklatması: ChatGPT DOM yapısı değişti',
             safetyRestored: 'DOM yapısı kontrol edildi; optimizer devam ediyor',
             noConversation: 'Sohbet DOM’u henüz hazır değil',
-            cvTitle: 'Ekran dışındaki gerçek turnlerde native content-visibility kullanır',
+            cvTitle: 'Yalnızca eski DOM: ChatGPT yerel sanallaştırması aktifken kullanılamaz',
             collapsePanel: 'Paneli daralt',
             expandPanel: 'Paneli aç',
         },
@@ -509,13 +513,14 @@
         if (disclosure.kind || state.domMode !== DOM_MODE.native) return null;
         const header = disclosure.button.parentElement;
         if (!header?.matches(ACTIVITY_HEADER) ||
-            !header.closest('[data-talvt-turn-state="complete"]') ||
+            !header.closest(ACTIVE_OR_COMPLETE) ||
             !header.closest(ACTIVITY_STACK)) return null;
         const nested = header.nextElementSibling;
-        if (nested?.matches(NATIVE_BODY)) return nested;
+        if (nested?.matches(NATIVE_BODY)) return nested.querySelector(RESPONSE_CONTENT) ? null : nested;
         const row = header.parentElement;
         const body = row?.nextElementSibling;
-        if (body?.matches('div') && body.querySelector(':scope > ' + ACTIVITY_STACK)) return body;
+        if (body?.matches('div') && body.querySelector(ACTIVITY_ROW_BODY) &&
+            !body.querySelector(RESPONSE_CONTENT)) return body;
         return null;
     }
 
@@ -598,7 +603,7 @@
             if (target) state.manualOpenNodes.set(button, key);
             else state.manualOpenNodes.delete(button);
         }
-        if (body || disclosure.earlierActivity) {
+        if (body || disclosure.activeActivity) {
             const header = button.parentElement;
             if (target) header.setAttribute(OPEN_ATTR, '1');
             else header.removeAttribute(OPEN_ATTR);
@@ -1209,7 +1214,7 @@
             : (scanAll || state.domMode === DOM_MODE.native ? wrappers : wrappers.slice(-12));
         const disclosures = targets.flatMap((wrapper) =>
             (reasoningOnly || streaming ? getAnalysisDisclosures(wrapper) : getManagedDisclosures(wrapper))
-                .filter(disclosure => !streaming || disclosure.earlierActivity)
+                .filter(disclosure => !streaming || disclosure.activeActivity)
                 .filter((disclosure) => disclosure.kind
                     ? compactEnabled(disclosure.kind)
                     : force || state.config.autoCollapseAnalysis)
@@ -1223,7 +1228,7 @@
         let verify = false;
         const now = Date.now();
 
-        if (force && !streaming) {
+        if (force) {
             state.manualOpenNodes = new WeakMap();
             state.root.querySelectorAll('[' + OPEN_ATTR + ']').forEach(el => el.removeAttribute(OPEN_ATTR));
             const prefix = location.pathname + ':';
@@ -1247,6 +1252,7 @@
                 button.parentElement.removeAttribute(OPEN_ATTR);
                 changed = rememberReasoning(key, false) || changed;
                 state.reasoningNodes.delete(button);
+                state.closedActivityKeys.delete(key);
             }
             if (!button.isConnected || !state.root.contains(button) ||
                 button.closest('[hidden], [aria-hidden="true"], [data-cgpt-lco-hidden="1"], ' + USER_CONTEXT)) continue;
@@ -1278,6 +1284,10 @@
                     rememberClosedActivity(key);
                     continue;
                 }
+                // During a live phase the outer row can acquire ordinary answer
+                // content. Guard its verified activity-only body visually, but
+                // do not send a native close to the enclosing live row.
+                if (disclosure.activeActivity && !body.matches(NATIVE_BODY)) continue;
                 if (state.closedActivityKeys.has(key)) continue;
                 rememberClosedActivity(key);
                 if (!button.disabled && button.isConnected) {
@@ -1353,31 +1363,6 @@
         return disclosures;
     }
 
-    // A native turn can contain an already finished tool activity, an assistant
-    // response, and a new active phase. Only recognize earlier nested activity
-    // when a distinct later assistant response proves that its phase has ended.
-    // Never infer completion from localized labels, generated class names, or
-    // the mere presence of a collapsible body.
-    function isEarlierNativeActivity(button, activityTurn) {
-        if (activityTurn?.getAttribute('data-talvt-turn-state') !== 'in_progress') return false;
-        const stack = activityTurn.querySelector(':scope > ' + ACTIVITY_STACK);
-        const item = button.closest('[data-spacing="item"]');
-        if (!stack || !item || !stack.contains(item)) return false;
-        const header = button.parentElement;
-        const body = header.nextElementSibling;
-        if (body && !body.matches(NATIVE_BODY)) return false;
-        if (button.getAttribute('aria-expanded') === 'true' && !body) return false;
-        let row = item;
-        while (row.parentElement && row.parentElement !== stack) row = row.parentElement;
-        if (row.parentElement !== stack || !row.querySelector('[data-chatgpt-agent-turn-start]')) return false;
-        if (row.querySelector('[data-chatgpt-assistant-response], [data-response-starting]')) return false;
-        for (let later = row.nextElementSibling; later; later = later.nextElementSibling) {
-            if (later.matches('[data-chatgpt-assistant-response]') ||
-                later.querySelector('[data-chatgpt-assistant-response]')) return true;
-        }
-        return false;
-    }
-
     function getModernAnalysisDisclosure(button) {
         if (!(button instanceof HTMLButtonElement) || button.disabled) return null;
 
@@ -1396,17 +1381,29 @@
             button.hasAttribute('aria-haspopup') || button.getAttribute('aria-disabled') === 'true') return null;
 
         const activityTurn = button.closest('[data-talvt-turn-state]');
-        const earlierActivity = isEarlierNativeActivity(button, activityTurn);
-        if (activityTurn && activityTurn.getAttribute('data-talvt-turn-state') !== 'complete' &&
-            !earlierActivity) return null;
+        const activeActivity = activityTurn?.getAttribute('data-talvt-turn-state') === 'in_progress';
+        if (activityTurn && !activityTurn.matches(ACTIVE_OR_COMPLETE)) return null;
         const activityStack = button.closest(ACTIVITY_STACK);
         // The real outer thinking header is inside a separate flex row.
         // Its body is a sibling of that row, not a sibling of the header.
         // Accept the known row/stack contract without relying on open-state
         // siblings, since ChatGPT can keep or detach the body on collapse.
         const rowBody = container.nextElementSibling;
+        const nestedBody = header.nextElementSibling;
         const rowHasActivity = Boolean(rowBody &&
-            (rowBody.matches(ACTIVITY_STACK) || rowBody.querySelector(ACTIVITY_STACK)));
+            (rowBody.matches(ACTIVITY_STACK) || rowBody.querySelector(ACTIVITY_ROW_BODY)));
+        // The live outer header can contain both ordinary answer text and
+        // activity. Never collapse that mixed container; its nested native
+        // analysis controls are handled independently.
+        if (nestedBody?.matches(NATIVE_BODY) && nestedBody.querySelector(RESPONSE_CONTENT)) return null;
+        if (!nestedBody?.matches(NATIVE_BODY) && rowHasActivity &&
+            rowBody.querySelector(RESPONSE_CONTENT)) return null;
+        // Without a verified activity-only body, an active outer header is not
+        // a safe native toggle target (the answer may share the same row).
+        if (activeActivity && !nestedBody?.matches(NATIVE_BODY) && !rowHasActivity &&
+            !state.reasoningNodes.has(button) && !state.manualOpenNodes.has(button)) {
+            if (expanded === 'true') return null;
+        }
         if (!activityStack && !(activityTurn && rowHasActivity &&
             activityTurn.querySelector('[data-chatgpt-agent-turn-start]'))) return null;
 
@@ -1416,7 +1413,7 @@
             return null;
         }
 
-        return { button, open: expanded === 'true', earlierActivity };
+        return { button, open: expanded === 'true', activeActivity };
     }
 
     function getLegacyAnalysisDisclosure(summary) {
@@ -1517,7 +1514,7 @@
 
     function collectDisclosureDiagnostics() {
         const result = {
-            version: '0.8.4',
+            version: '0.8.5',
             mode: state.domMode,
             activityGuardStylesReady: hasActivityGuardStyles(),
             activityGuardActive: state.root?.getAttribute(LOCK_ATTR) === '1',
@@ -1608,7 +1605,7 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.4',
+            version: '0.8.5',
             autoCompactWriting: state.config.autoCompactWriting,
             autoCompactCode: state.config.autoCompactCode,
             compact: collectCompactStats(),

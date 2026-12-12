@@ -1,6 +1,6 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.8.4-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.5-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
@@ -13,7 +13,7 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 - Detects the current ChatGPT native virtualization contract (`data-thread-find-target="conversation"` + `data-turn-key`) and does not fight ChatGPT's own virtualized turn window.
 - Keeps legacy turn hiding/restoration and `content-visibility` as a compatibility fallback for the previous conversation DOM.
 - Compacts assistant Writing Blocks using their original, structurally validated native disclosure controls; optional code compaction requires a native code-body toggle. Never compacts user messages or regular response prose.
-- Remembers the desired open/closed state per reasoning/activity disclosure and keeps completed activities compact when ChatGPT remounts a virtualized turn; manual opens apply only to the current mounted control.
+- Remembers the desired open/closed state per reasoning/activity disclosure and keeps active and completed activities compact when ChatGPT remounts a virtualized turn; manual opens apply only to the current mounted control.
 - Trusted manual clicks update the preference. Automatic clicks are verified and limited to two attempts per mounted button, so rejected toggles cannot loop.
 - The panel header includes an always-visible **Optimize** shortcut. Manual Optimize performs a one-shot force cleanup: it optimizes the DOM and closes supported reasoning blocks and enabled compact blocks, except active editors and unknown controls.
 - Shows a compact 2.6-second feedback toast after Optimize, DOM-only optimization, reasoning-history reset, or a DOM safety event.
@@ -21,10 +21,10 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 - Shows hidden-turn, handled-reasoning, and currently-open-reasoning counts in the panel.
 - Includes a **Reset reasoning history** action for clearing the current tab session's handled keys.
 - Supports **Alt+Shift+O** as an optional full-Optimize keyboard shortcut.
-- Avoids automatic reasoning collapse while ChatGPT is actively streaming a response, including the current `role="status"[aria-busy="true"]` marker.
+- Collapses verified native analysis disclosures during streaming as well as after completion; skips mixed activity/answer containers and leaves legacy streaming protection intact.
 - Runs a conservative DOM self-check and pauses destructive automation if the expected conversation-root structure changes.
 - Reasoning detection does **not** depend on labels such as `Analiz edildi`, `Reasoned`, or another UI language.
-- Uses a filtered, coalesced structural observer and skips automatic disclosure changes during streaming; a lightweight route/streaming poll catches transitions.
+- Uses a filtered, coalesced structural observer and limits streaming changes to recognized live native analysis controls; a lightweight route/streaming poll catches transitions.
 - Preserves scroll position when old turns are hidden or restored.
 - Includes a small floating control panel.
 - Turkish UI when ChatGPT/browser language is Turkish; English UI otherwise.
@@ -49,7 +49,7 @@ If you installed an older manual copy that used a different `@namespace`, Tamper
 | Auto threshold | `80` | Automatic turn optimization starts at this conversation size |
 | Automatic | On | Automatically applies long-conversation optimization |
 | CV | Off (new installations) | Optional legacy-only `content-visibility`; never applied to native virtualization |
-| Reasoning | On | Collapses completed reasoning; never automatically reopens remounted blocks |
+| Reasoning | On | Collapses active and completed native reasoning; never automatically reopens remounted blocks |
 | Compact | On | Native Writing Block controls; skip editors and missing reverse controls |
 | Code | Off | Optional native code-body collapse only |
 | Shortcut | On | Enables `Alt+Shift+O` for full Optimize |
@@ -58,17 +58,21 @@ Settings are stored locally in the browser using `localStorage`. Per-reasoning h
 
 ## How reasoning collapse works
 
-Automatic reasoning cleanup stores the **desired disclosure state**, not just a handled flag. New completed reasoning/activity disclosures default to closed. Trusted manual clicks update that preference; manual opens remain on the mounted control; remounts default to closed, without using generated React label IDs or translated text.
+Automatic reasoning cleanup stores the **desired disclosure state**, not just a handled flag. New active and completed native reasoning/activity disclosures default to closed. Trusted manual clicks update that preference; manual opens remain on the mounted control; remounts default to closed, without using generated React label IDs or translated text.
 
 The key combines the conversation path, stable turn/message identity and the disclosure's structural address within that message. The current activity-header contract is restricted to conversation activity stacks and excludes composer, user-message, menu and dialog controls. Structural addresses are stable for the supplied completed-turn layout; a future layout change can require another compatibility update.
 
-A click is checked after the native component updates. Automatic retries are bounded per mounted button. Streaming, pause, route changes and unknown structure prevent automatic clicks. Manual Optimize resets the recognized disclosures to closed; the DOM-only action does not explicitly change disclosure preferences. In native mode neither Optimize action jumps to the bottom or hides turns.
+A click is checked after the native component updates. Automatic retries are bounded per mounted button. Legacy streaming, pause, route changes and unknown structure prevent automatic clicks. Native live analysis is handled independently of the outer response. Manual Optimize resets the recognized disclosures to closed; the DOM-only action does not explicitly change disclosure preferences. In native mode neither Optimize action jumps to the bottom or hides turns.
 
 Preferences are stored in sessionStorage (up to 4,000 entries). The previous handled-only history cannot identify manual choices, so v0.8 starts a fresh reasoning history; local configuration is retained. The reset action clears the new history. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
 
+## Active analysis compatibility (v0.8.5)
+
+Verified nested analysis bodies are compacted during `in_progress` as well as `complete`. Trusted manual opens remain open while the same control is mounted, including across streaming and completion; explicit Optimize can reset them. Mixed outer rows containing regular assistant answers are never automatically collapsed or CSS-hidden. An activity-only live outer row can be visually guarded without sending a native close that might affect a later answer. CV remains legacy-only; the panel tooltip explains its disabled state.
+
 ## Scroll stability (v0.8.4)
 
-Native virtualization may recreate a previously closed disclosure as open and remeasure its expanded height before a delayed native click closes it. Repeating this on each mount can cause a scroll loop. For the verified completed activity stack layout, the optimizer now applies a narrowly scoped pre-layout CSS guard to the native activity body and requests a native close at most once per stable reasoning key during this page lifetime. The original header remains available. If React remounts it as expanded, the body stays visually closed without another automatic click. A trusted click on an already-native-open but visually locked header releases the guard without toggling the native state closed. The native aria-expanded value remains owned by ChatGPT; diagnostics distinguish visual lock from native expansion.
+Native virtualization may recreate a previously closed disclosure as open and remeasure its expanded height before a delayed native click closes it. Repeating this on each mount can cause a scroll loop. For the verified active or completed activity stack layout, the optimizer now applies a narrowly scoped pre-layout CSS guard to the native activity body and requests a native close at most once per stable reasoning key during this page lifetime. The original header remains available. If React remounts it as expanded, the body stays visually closed without another automatic click. A trusted click on an already-native-open but visually locked header releases the guard without toggling the native state closed. The native aria-expanded value remains owned by ChatGPT; diagnostics distinguish visual lock from native expansion.
 
 Manual opening is scoped to the currently mounted control. No automatic opening click is replayed on scroll or remount. Only the verified nested animation body and row-sibling activity stack are CSS guarded; normal messages, users, editors and unknown bodies are not hidden. Pause, safety failure, disabling Reasoning, route changes and destroy release the guard. No scrollTop writes, virtualizer height overrides, React internals or attribute spoofing are used in native mode. CSS support for :has is required for the pre-layout guard. v0.8.4 fixes the invalid nested :has() selector that caused Chromium to discard the entire v0.8.3 guard rule. Independent valid selectors are checked using CSS.supports and CSSOM before the guard is activated. Diagnostics report activityGuardStylesReady and activityGuardActive.
 
