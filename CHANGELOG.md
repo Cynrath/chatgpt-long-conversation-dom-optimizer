@@ -2,16 +2,20 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.8.6] - 2026-12-22
 
-### Fixed
+### Changed
+
+- Floating panel auto-docks flush to the right edge above the composer: at rest it slides off-screen leaving only a slim, slightly translucent handle, and glides fully in on hover or while a panel control has focus. Clicking the handle runs full Optimize; the existing collapse/expand behaviour is unchanged.
+- Removed the fixed panel header text; the header now shows only a small `N↓` badge while hidden legacy turn wrappers exist, and nothing (no stray spacing) when the count is zero.
+- Panel colours now follow ChatGPT's active light/dark theme (dark anthracite glass with backdrop blur in dark mode) instead of system `Canvas`/`CanvasText`, and re-sync on every panel update without a page reload.
+- Moved the feedback toast outside the sliding dock container so it remains visible while the panel is docked off-screen.
+
+## [0.8.5]
 
 - Reconcile an earlier nested native activity during an in-progress turn when a later assistant response establishes a completed phase; keep the active phase and unrelated controls untouched.
 - Observe assistant-response and response-starting markers, and retain the current mounted manual open across completion.
 - Add a synthetic multi-phase browser regression without recording private conversation content.
-
-## [0.8.5]
-
 - Compact verified native analysis bodies during active streaming and after completion.
 - Preserve trusted manual opens on mounted controls, including through completion.
 - Exclude mixed outer activity/answer containers; avoid native clicks on live activity-only outer rows.

@@ -214,7 +214,7 @@ test('writing controls use native toggles, preserve manual choices and exclude u
     assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
     const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
-    assert.equal(stats.version,'0.8.5');
+    assert.equal(stats.version,'0.8.6');
     assert.equal(stats.handledReasoning,0);
     assert.equal(stats.compact.writing,2);
     assert.equal(stats.compact.code,1);
@@ -483,4 +483,65 @@ test('live mixed outer activity never hides partial answers; nested analysis rem
     assert.equal(await inner.getAttribute('aria-expanded'),'false');
     assert.equal(await outer.getAttribute('data-clicks'),'0');
     assert.equal(await p.locator('[data-chatgpt-assistant-response]').isVisible(),true);
+});
+
+test('floating panel docks at the right edge, opens on hover/focus and follows the theme', async t => {
+    const p = await pageFor(t);
+    await p.evaluate(() => {
+        const config = JSON.parse(localStorage.getItem('cgpt-lco:config:v2'));
+        config.showPanel = true;
+        config.panelCollapsed = false;
+        localStorage.setItem('cgpt-lco:config:v2', JSON.stringify(config));
+    });
+    await start(p);
+    await p.waitForFunction(() => document.querySelector('#cgpt-lco-panel-host')?.shadowRoot?.querySelector('.dock'));
+    await p.waitForTimeout(300);
+    const panel = () => p.evaluate(() => {
+        const host = document.querySelector('#cgpt-lco-panel-host');
+        const root = host.shadowRoot;
+        const dock = root.querySelector('.dock');
+        const matrix = getComputedStyle(dock).transform;
+        const tx = matrix === 'none' ? 0 : Number(matrix.match(/matrix\(([^)]+)\)/)?.[1].split(',')[4]);
+        return {
+            right: getComputedStyle(host).right,
+            bottom: getComputedStyle(host).bottom,
+            title: root.querySelector('.title').textContent,
+            feedbackOutsideDock: !dock.contains(root.querySelector('.feedback')),
+            tx,
+            theme: host.dataset.theme,
+            themeDark: host.classList.contains('theme-dark'),
+        };
+    });
+    let state = await panel();
+    assert.equal(state.right,'0px');
+    assert.equal(state.bottom,'192px');
+    assert.equal(state.title,'');
+    assert.equal(state.feedbackOutsideDock,true);
+    assert.ok(state.tx > 200, `expected docked panel to be slid off-screen, tx=${state.tx}`);
+
+    await p.locator('.handle').hover();
+    await p.waitForTimeout(600);
+    state = await panel();
+    assert.equal(state.tx,0);
+
+    await p.mouse.move(10,10);
+    await p.waitForTimeout(600);
+    state = await panel();
+    assert.ok(state.tx > 200, `expected panel to dock again after mouse leaves, tx=${state.tx}`);
+
+    await p.evaluate(() => {
+        // .keep is disabled under native virtualization; use an enabled control.
+        document.querySelector('#cgpt-lco-panel-host').shadowRoot.querySelector('.optimize').focus();
+    });
+    await p.waitForTimeout(500);
+    state = await panel();
+    assert.equal(state.tx,0);
+
+    await p.evaluate(() => {
+        document.documentElement.classList.add('dark');
+        ChatGPTDOMOptimizer.pause();
+    });
+    state = await panel();
+    assert.equal(state.theme,'dark');
+    assert.equal(state.themeDark,true);
 });

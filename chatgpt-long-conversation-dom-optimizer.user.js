@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.5
+// @version      0.8.6
 // @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
@@ -1514,7 +1514,7 @@
 
     function collectDisclosureDiagnostics() {
         const result = {
-            version: '0.8.5',
+            version: '0.8.6',
             mode: state.domMode,
             activityGuardStylesReady: hasActivityGuardStyles(),
             activityGuardActive: state.root?.getAttribute(LOCK_ATTR) === '1',
@@ -1605,7 +1605,7 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.5',
+            version: '0.8.6',
             autoCompactWriting: state.config.autoCompactWriting,
             autoCompactCode: state.config.autoCompactCode,
             compact: collectCompactStats(),
@@ -1644,10 +1644,10 @@
         const mount = document.body;
         if (!mount) return;
         if (state.panelHost) {
-            if (!state.panelHost.isConnected || state.panelHost.parentNode !== mount) {
-                mount.appendChild(state.panelHost);
-                updatePanel();
-            }
+            const detached = !state.panelHost.isConnected || state.panelHost.parentNode !== mount;
+            if (detached) mount.appendChild(state.panelHost);
+            syncPanelTheme();
+            if (detached) updatePanel();
             return;
         }
 
@@ -1656,8 +1656,8 @@
         host.style.cssText = [
             'all:initial',
             'position:fixed',
-            'right:12px',
-            'bottom:92px',
+            'right:0',
+            'bottom:192px',
             'z-index:2147483646',
         ].join(';');
 
@@ -1665,18 +1665,74 @@
         shadow.innerHTML = `
             <style>
                 :host { all: initial; }
-                .box {
+                /* Theme variables follow ChatGPT's active theme (synced onto the
+                   host and the box/feedback via .theme-dark in updatePanel()). */
+                :host, .box, .feedback, .handle {
+                    --panel-bg: rgba(255, 255, 255, .84);
+                    --panel-text: #202124;
+                    --panel-border: rgba(20, 22, 26, .16);
+                    --panel-field: rgba(255, 255, 255, .72);
+                    --panel-field-hover: rgba(20, 22, 26, .07);
+                    --panel-shadow: 0 8px 30px rgba(0, 0, 0, .18);
+                }
+                :host(.theme-dark), .box.theme-dark, .feedback.theme-dark, .handle.theme-dark {
+                    --panel-bg: rgba(34, 35, 38, .88);
+                    --panel-text: #f0f0f0;
+                    --panel-border: rgba(255, 255, 255, .18);
+                    --panel-field: rgba(255, 255, 255, .09);
+                    --panel-field-hover: rgba(255, 255, 255, .14);
+                    --panel-shadow: 0 8px 30px rgba(0, 0, 0, .45);
+                }
+                /* The dock slides off the right edge at rest, leaving only the
+                   26px handle visible. Hover/focus-within slides it fully in. */
+                .dock {
+                    display: flex;
+                    align-items: stretch;
                     width: 286px;
                     box-sizing: border-box;
-                    border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+                    transform: translateX(calc(100% - 26px));
+                    opacity: .55;
+                    transition: transform .28s ease, opacity .28s ease;
+                }
+                .dock:hover, .dock:focus-within {
+                    transform: translateX(0);
+                    opacity: 1;
+                }
+                .dock.is-collapsed { width: auto; }
+                .handle {
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    flex: 0 0 26px;
+                    box-sizing: border-box;
+                    padding: 0;
+                    border: 1px solid var(--panel-border);
+                    border-right: none;
+                    border-radius: 12px 0 0 12px;
+                    background: var(--panel-bg);
+                    color: var(--panel-text);
+                    box-shadow: var(--panel-shadow);
+                    backdrop-filter: blur(12px);
+                    cursor: pointer;
+                    font: 600 14px/1 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+                }
+                .handle:hover { background: var(--panel-field-hover); }
+                .box {
+                    flex: 1;
+                    min-width: 0;
+                    box-sizing: border-box;
+                    border: 1px solid var(--panel-border);
                     border-radius: 12px;
-                    background: color-mix(in srgb, Canvas 94%, transparent);
-                    color: CanvasText;
-                    box-shadow: 0 8px 30px rgba(0,0,0,.22);
+                    background: var(--panel-bg);
+                    color: var(--panel-text);
+                    color-scheme: light;
+                    box-shadow: var(--panel-shadow);
                     backdrop-filter: blur(12px);
                     font: 12px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
                     overflow: hidden;
                 }
+                .box.theme-dark { color-scheme: dark; }
+                .dock.is-collapsed .box { flex: none; }
                 .head {
                     display: flex;
                     align-items: center;
@@ -1684,9 +1740,23 @@
                     gap: 8px;
                     padding: 9px 10px;
                     font-weight: 650;
-                    border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent);
+                    border-bottom: 1px solid var(--panel-border);
                 }
-                .head-actions { display: flex; align-items: center; gap: 5px; }
+                .title {
+                    display: inline-flex;
+                    align-items: center;
+                    padding: 1px 7px;
+                    border: 1px solid var(--panel-border);
+                    border-radius: 999px;
+                    background: var(--panel-field);
+                    font-size: 11px;
+                    font-weight: 650;
+                    white-space: nowrap;
+                }
+                .title:empty { display: none; }
+                .head-actions { display: flex; align-items: center; gap: 5px; margin-left: auto; }
+                /* .feedback lives outside .dock so the toast stays on screen
+                   even while the panel itself is docked off the right edge. */
                 .feedback {
                     position: absolute;
                     right: 0;
@@ -1694,11 +1764,12 @@
                     width: 286px;
                     box-sizing: border-box;
                     padding: 8px 10px;
-                    border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
+                    border: 1px solid var(--panel-border);
                     border-radius: 10px;
-                    background: color-mix(in srgb, Canvas 96%, transparent);
-                    color: CanvasText;
-                    box-shadow: 0 8px 24px rgba(0,0,0,.18);
+                    background: var(--panel-bg);
+                    color: var(--panel-text);
+                    color-scheme: light;
+                    box-shadow: var(--panel-shadow);
                     backdrop-filter: blur(12px);
                     font: 12px/1.35 system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
                     opacity: 0;
@@ -1706,6 +1777,7 @@
                     pointer-events: none;
                     transition: opacity .16s ease, transform .16s ease;
                 }
+                .feedback.theme-dark { color-scheme: dark; }
                 .feedback.show { opacity: 1; transform: translateY(0); }
                 .body { padding: 9px 10px 10px; }
                 .stats { opacity: .88; margin-bottom: 3px; }
@@ -1720,15 +1792,15 @@
                 .row { display: flex; gap: 6px; margin-top: 6px; }
                 button, input[type="number"] {
                     appearance: none;
-                    border: 1px solid color-mix(in srgb, CanvasText 18%, transparent);
-                    background: color-mix(in srgb, Canvas 86%, CanvasText 5%);
-                    color: CanvasText;
+                    border: 1px solid var(--panel-border);
+                    background: var(--panel-field);
+                    color: var(--panel-text);
                     border-radius: 8px;
                     font: inherit;
                     padding: 6px 8px;
                 }
                 button { cursor: pointer; }
-                button:hover { background: color-mix(in srgb, Canvas 78%, CanvasText 9%); }
+                button:hover { background: var(--panel-field-hover); }
                 button:disabled { opacity: .45; cursor: default; }
                 .grow { flex: 1; }
                 .mini { padding: 2px 7px; border-radius: 7px; }
@@ -1757,9 +1829,11 @@
             </style>
 
             <div class="feedback" role="status" aria-live="polite"></div>
+            <div class="dock">
+                <button class="handle" type="button" title="${t.forceOptimizeTitle}" aria-label="${t.optimize}">»</button>
             <div class="box">
                 <div class="head">
-                    <span class="title">ChatGPT DOM</span>
+                    <span class="title"></span>
                     <div class="head-actions">
                         <button class="mini quick-optimize" type="button" title="${t.forceOptimizeTitle}">${t.optimize}</button>
                         <button class="mini collapse" type="button" title="${t.collapsePanel}">–</button>
@@ -1809,11 +1883,14 @@
                     </div>
                 </div>
             </div>
+            </div>
         `;
 
         mount.appendChild(host);
         state.panelHost = host;
         state.panel = {
+            dock: shadow.querySelector('.dock'),
+            handle: shadow.querySelector('.handle'),
             box: shadow.querySelector('.box'),
             feedback: shadow.querySelector('.feedback'),
             title: shadow.querySelector('.title'),
@@ -1839,7 +1916,12 @@
         };
 
         syncPanelInputs();
+        syncPanelTheme();
+        state.panel.dock?.classList.toggle('is-collapsed', state.config.panelCollapsed);
 
+        // The visible dock handle doubles as a quick full-Optimize action;
+        // hovering/focusing it also slides the whole panel in (see .dock CSS).
+        state.panel.handle?.addEventListener('click', runFullOptimize);
         state.panel.optimize.addEventListener('click', runFullOptimize);
         state.panel.quickOptimize.addEventListener('click', runFullOptimize);
         state.panel.domOnly.addEventListener('click', runDomOnlyOptimize);
@@ -1951,6 +2033,23 @@
         });
     }
 
+    function isDarkTheme() {
+        const root = document.documentElement;
+        if (root.classList.contains('dark')) return true;
+        if (root.classList.contains('light')) return false;
+        return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)').matches);
+    }
+
+    function syncPanelTheme() {
+        if (!state.panelHost) return;
+        const dark = isDarkTheme();
+        state.panelHost.classList.toggle('theme-dark', dark);
+        state.panelHost.dataset.theme = dark ? 'dark' : 'light';
+        for (const el of [state.panel?.box, state.panel?.feedback, state.panel?.handle]) {
+            el?.classList.toggle('theme-dark', dark);
+        }
+    }
+
     function syncPanelInputs() {
         if (!state.panel) return;
         state.panel.keep.value = String(state.config.keepRecent);
@@ -1967,6 +2066,11 @@
     function updatePanel() {
         if (!state.panel) return;
 
+        // Keep the floating panel in step with ChatGPT's active theme even
+        // when the theme changes without a page reload.
+        syncPanelTheme();
+        state.panel.dock?.classList.toggle('is-collapsed', state.config.panelCollapsed);
+
         const stats = collectStats();
         state.panel.stats.textContent = stats.nativeVirtualization
             ? t.nativeStats(stats.renderedTurns)
@@ -1978,9 +2082,11 @@
             stats.openReasoning
         ) + ' · ' + t.compactStats(stats.compact.writing + stats.compact.code, stats.compact.open);
         state.panel.status.textContent = state.lastStatus;
-        state.panel.title.textContent = stats.hiddenWrappers
-            ? `ChatGPT DOM ${stats.hiddenWrappers}↓`
-            : 'ChatGPT DOM';
+        // No fixed panel title: only a small hidden-turns badge, and nothing
+        // (not even stray spacing) when no turns are hidden.
+        state.panel.title.textContent = stats.hiddenWrappers > 0
+            ? `${stats.hiddenWrappers}↓`
+            : '';
         state.panel.older.textContent = t.older(state.config.revealStep);
         state.panel.domOnly.disabled = stats.nativeVirtualization;
         state.panel.older.disabled =

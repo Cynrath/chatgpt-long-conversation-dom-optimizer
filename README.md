@@ -1,6 +1,6 @@
 # ChatGPT Long Conversation DOM Optimizer
 
-[![Version](https://img.shields.io/badge/version-0.8.5-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.8.6-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
 
@@ -26,7 +26,7 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 - Reasoning detection does **not** depend on labels such as `Analiz edildi`, `Reasoned`, or another UI language.
 - Uses a filtered, coalesced structural observer and limits streaming changes to recognized live native analysis controls; a lightweight route/streaming poll catches transitions.
 - Preserves scroll position when old turns are hidden or restored.
-- Includes a small floating control panel.
+- Includes a small floating control panel that auto-docks to the right edge: at rest it slides mostly off-screen leaving only a slim handle, and it glides fully in on hover or while a panel control has focus. Clicking the handle runs full Optimize. The panel follows ChatGPT's light/dark theme and sits above the composer so it never covers the message input.
 - Turkish UI when ChatGPT/browser language is Turkish; English UI otherwise.
 - Supports Tampermonkey update checks through `@updateURL` and `@downloadURL`.
 - No external requests, analytics, tracking, or additional userscript permissions.
