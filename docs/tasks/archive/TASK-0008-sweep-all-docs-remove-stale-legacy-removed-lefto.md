@@ -1,12 +1,12 @@
 ---
 id: "TASK-0008"
 title: "Sweep all docs: remove stale legacy/removed leftovers and sync with v0.8.7 source"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -58,7 +58,7 @@ Sweep findings (source-verified):
 - [x] AC-001 README.md describes only current v0.8.7 behaviour: ACKit badges/workflow kept, no different-`@namespace` migration paragraph, no still/remains/previously framing of live legacy-layout behaviour; panel-count sentence matches the panel (hidden turns, reasoning handled/open, compact counts).
 - [x] AC-002 CHANGELOG.md: `[0.8.5]` dated 2026-12-12; `[0.8.7]`/`[0.8.6]` lines state current behaviour without removed/again/no-longer framing; `[0.6.0]` trivia lines and `[0.5.0]` `### Removed` subsection deleted; all other version sections intact.
 - [x] AC-003 CONTRIBUTING.md ACKit/Versioning text trimmed without losing the bump-location list; bug-report version placeholder is `0.8.7`; AGENTS.md carries the no-local-Playwright hard constraint and README/CONTRIBUTING/PR-template/`.gitignore` validation text is aligned (browser tests CI-only).
-- [~] AC-004 ACKit gates and grep checks pass; committed/pushed to `main` (owner-authorized); task completed/archived with evidence.
+- [x] AC-004 ACKit gates and grep checks pass; committed/pushed to `main` (owner-authorized); task completed/archived with evidence.
 
 ## Test steps
 
@@ -78,4 +78,9 @@ Focused commit revert.
 
 ## Completion notes
 
-(placeholder)
+Evidence recorded via `ackit evidence verify` (AC-001–AC-004 verified with test-type command/grep evidence; `ackit evidence validate` passes):
+
+- Full sweep: README (namespace migration paragraph deleted; legacy-layout behaviour in present tense; panel counts gained compact counts; local Playwright commands removed, CI-only note added; ACKit badges/workflow kept per owner instruction), CHANGELOG (`[0.8.5] - 2026-12-12` date restored from git `31eb9a3`; `[0.8.7]`/`[0.8.6]` lines reworded to current-state statements; `[0.6.0]` v0.4.x/namespace trivia lines and `[0.5.0]` `### Removed` subsection deleted; all other version sections intact as release record), CONTRIBUTING (ACKit/Versioning trimmed to AGENTS.md pointers; Playwright commands removed), AGENTS.md (no-local-Playwright hard constraint added; Validation block without Playwright commands; CI sentence updated), PR template and `.gitignore` aligned, bug-report version placeholder `0.7.0` → `0.8.7`. Scanned without change: SECURITY.md, CLAUDE/GEMINI/Copilot delegates (ACKit-managed), CODEOWNERS, feature-request template, `validate.yml`, LICENSE. Archived tasks and `.agents/skills/` managed assets untouched by design.
+- Greps: README/CONTRIBUTING have no removed/no-longer/previously/older-manual/`v0.4.x`/new-installations hits; CHANGELOG's only remaining "removed" is the conditional stylesheet-restore behaviour in the preserved `[0.7.1]` entry; `playwright` appears in active docs only as CI-only/no-local-install notes (plus the untouched CI workflow and test file).
+- Gates: `node --check`, `ackit doctor`, `ackit task doctor`, `ackit scan --ci` (34 files, readiness 97/100, 0 active findings), `git diff --check` all exit 0. Playwright not installed or run locally per owner policy.
+- Commit `97f167d` pushed to `origin main` (remote HEAD verified via `ls-remote`); AC-004 evidence recorded after push verification, then task completed/archived in a follow-up docs commit.
