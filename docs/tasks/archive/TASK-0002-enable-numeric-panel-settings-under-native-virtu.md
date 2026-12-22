@@ -1,12 +1,12 @@
 ---
 id: "TASK-0002"
 title: "Enable numeric panel settings under native virtualization (v0.8.7)"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -46,7 +46,7 @@ Users cannot edit the panel's numeric settings (keep recent / reveal step / auto
 - [x] AC-003 Numeric inputs carry a tooltip explaining they only affect legacy conversations.
 - [x] AC-004 Version is 0.8.7 everywhere (3 userscript locations, README badge, test assertion) with a CHANGELOG `[0.8.7]` entry.
 - [x] AC-005 Full test suite and ACKit gates pass.
-- [~] AC-006 Committed and pushed to `main`.
+- [x] AC-006 Committed and pushed to `main`.
 
 ## Test steps
 
