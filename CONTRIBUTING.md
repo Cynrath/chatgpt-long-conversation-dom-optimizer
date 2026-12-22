@@ -9,8 +9,7 @@ Contributions are welcome, especially fixes for ChatGPT DOM changes and browser 
 3. Do not make reasoning detection depend on translated UI text.
 4. Do not add tracking, analytics, external telemetry, or unnecessary userscript permissions.
 5. Preserve existing user settings when changing configuration storage.
-6. Increment `@version` only for a release-ready change.
-7. Run:
+6. Run:
 
 ```bash
 node --check chatgpt-long-conversation-dom-optimizer.user.js

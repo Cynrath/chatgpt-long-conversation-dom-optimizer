@@ -56,7 +56,7 @@ If you installed an older manual copy that used a different `@namespace`, Tamper
 | Code | Off | Optional native code-body collapse only |
 | Shortcut | On | Enables `Alt+Shift+O` for full Optimize |
 
-Settings are stored locally in the browser using `localStorage`. Per-reasoning handled keys use `sessionStorage`. Obsolete v0.4.x manual-reasoning session keys are removed automatically.
+Settings are stored locally in the browser using `localStorage`. Per-reasoning handled keys use `sessionStorage`.
 
 ## How reasoning collapse works
 
@@ -107,7 +107,7 @@ Each published update must increment the userscript `@version` value. Tampermonk
 
 ChatGPT is a frequently changing web application. This userscript deliberately relies on a small set of DOM attributes and structural checks instead of generated/hash class names where practical, but future ChatGPT UI changes can still require selector updates.
 
-The runtime self-check verifies either the current native-virtualized conversation contract or the legacy conversation root before destructive operations. In native mode, legacy DOM hiding controls are disabled because ChatGPT already manages rendered turns. After repeated structural mismatches, the optimizer enters a runtime safety pause instead of continuing to click or alter DOM elements.
+The runtime self-check verifies either the current native-virtualized conversation contract or the legacy conversation root before destructive operations. In native mode ChatGPT already manages rendered turns, so the DOM-only, Older and Restore actions are disabled; the numeric legacy settings stay editable but only take effect on the legacy interface. After repeated structural mismatches, the optimizer enters a runtime safety pause instead of continuing to click or alter DOM elements.
 
 If something stops working, open a [bug report](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/issues/new/choose) and include the browser, userscript-manager version, script version, and the affected ChatGPT UI behavior.
 

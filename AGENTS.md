@@ -43,4 +43,4 @@ CI (`.github/workflows/validate.yml`) runs the same syntax/metadata/Playwright c
 ## Git
 
 - Work on `main`; commit and push only when the active task authorizes it, then continue with the next dependency-ready ACKit task.
-- Keep GitHub Actions pinned to full commit SHAs (with `# vX` comments). Ownership is declared in `.github/CODEOWNERS`; enforcement lives in GitHub branch protection settings. (Dependabot was tried and removed at owner request in TASK-0005 — do not re-add bot config/branches to this repo.)
+- Keep GitHub Actions pinned to full commit SHAs (with `# vX` comments). Ownership is declared in `.github/CODEOWNERS`; enforcement lives in GitHub branch protection settings.
