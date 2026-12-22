@@ -3,8 +3,7 @@
 [![Version](https://img.shields.io/badge/version-0.8.7-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
-[![AgentContextKit](https://img.shields.io/github/stars/cynrath/agent-context-kit?style=social)](https://github.com/Cynrath/agent-context-kit)
-[![ACKit npm downloads](https://img.shields.io/npm/dt/%40cynrath%2Fagent-context-kit)](https://www.npmjs.com/package/@cynrath/agent-context-kit)
+[![ACKit — Agent Context Kit](https://img.shields.io/badge/ACKit-Agent_Context_Kit-blue.svg)](https://github.com/Cynrath/agent-context-kit)
 
 A lightweight userscript for long ChatGPT conversations. On the current ChatGPT interface it cooperates with ChatGPT's native turn virtualization and focuses on safe reasoning/analysis and native assistant-content compaction; on the legacy conversation layout it hides older turn wrappers and can apply `content-visibility`.
 
