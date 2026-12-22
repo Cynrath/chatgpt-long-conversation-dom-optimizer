@@ -214,7 +214,7 @@ test('writing controls use native toggles, preserve manual choices and exclude u
     assert.equal(await p.locator(compactSelector('user')).getAttribute('aria-expanded'),'true');
     assert.equal(await p.locator(compactSelector('editing')).getAttribute('aria-expanded'),'true');
     const stats = await p.evaluate(() => ChatGPTDOMOptimizer.stats());
-    assert.equal(stats.version,'0.8.6');
+    assert.equal(stats.version,'0.8.7');
     assert.equal(stats.handledReasoning,0);
     assert.equal(stats.compact.writing,2);
     assert.equal(stats.compact.code,1);
@@ -529,13 +529,32 @@ test('floating panel docks at the right edge, opens on hover/focus and follows t
     state = await panel();
     assert.ok(state.tx > 200, `expected panel to dock again after mouse leaves, tx=${state.tx}`);
 
+    // Numeric settings stay editable under native virtualization.
+    const numeric = await p.evaluate(() => {
+        const root = document.querySelector('#cgpt-lco-panel-host').shadowRoot;
+        return {
+            keepDisabled: root.querySelector('.keep').disabled,
+            stepDisabled: root.querySelector('.step').disabled,
+            thresholdDisabled: root.querySelector('.threshold').disabled,
+            keepTitle: root.querySelector('.keep').title.length > 0,
+        };
+    });
+    assert.equal(numeric.keepDisabled,false);
+    assert.equal(numeric.stepDisabled,false);
+    assert.equal(numeric.thresholdDisabled,false);
+    assert.equal(numeric.keepTitle,true);
     await p.evaluate(() => {
-        // .keep is disabled under native virtualization; use an enabled control.
-        document.querySelector('#cgpt-lco-panel-host').shadowRoot.querySelector('.optimize').focus();
+        document.querySelector('#cgpt-lco-panel-host').shadowRoot.querySelector('.keep').focus();
     });
     await p.waitForTimeout(500);
     state = await panel();
     assert.equal(state.tx,0);
+    await p.evaluate(() => {
+        const keep = document.querySelector('#cgpt-lco-panel-host').shadowRoot.querySelector('.keep');
+        keep.value = '55';
+        keep.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await p.waitForFunction(() => ChatGPTDOMOptimizer.config().keepRecent === 55);
 
     await p.evaluate(() => {
         document.documentElement.classList.add('dark');

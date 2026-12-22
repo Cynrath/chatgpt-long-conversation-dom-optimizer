@@ -2,7 +2,7 @@
 // @name         ChatGPT Long Conversation DOM Optimizer
 // @name:tr      ChatGPT Uzun Sohbet DOM Optimize Edici
 // @namespace    https://github.com/Cynrath
-// @version      0.8.6
+// @version      0.8.7
 // @description  Optimizes long ChatGPT conversations and safely compacts supported native assistant disclosures.
 // @description:tr Uzun ChatGPT sohbetlerini optimize eder ve desteklenen yerel asistan içeriklerini güvenli şekilde daraltır.
 // @author       Cynrath
@@ -154,6 +154,7 @@
             safetyRestored: 'DOM structure check passed; optimizer resumed',
             noConversation: 'Conversation DOM is not ready yet',
             cvTitle: 'Legacy DOM only: unavailable when ChatGPT native virtualization is active',
+            numericLegacyTitle: 'Applies to legacy conversations only; no effect while ChatGPT native virtualization is active',
             collapsePanel: 'Collapse panel',
             expandPanel: 'Expand panel',
         },
@@ -204,6 +205,7 @@
             safetyRestored: 'DOM yapısı kontrol edildi; optimizer devam ediyor',
             noConversation: 'Sohbet DOM’u henüz hazır değil',
             cvTitle: 'Yalnızca eski DOM: ChatGPT yerel sanallaştırması aktifken kullanılamaz',
+            numericLegacyTitle: 'Yalnızca eski sohbet düzeninde geçerli; ChatGPT yerel sanallaştırması aktifken etkisi yoktur',
             collapsePanel: 'Paneli daralt',
             expandPanel: 'Paneli aç',
         },
@@ -1514,7 +1516,7 @@
 
     function collectDisclosureDiagnostics() {
         const result = {
-            version: '0.8.6',
+            version: '0.8.7',
             mode: state.domMode,
             activityGuardStylesReady: hasActivityGuardStyles(),
             activityGuardActive: state.root?.getAttribute(LOCK_ATTR) === '1',
@@ -1605,7 +1607,7 @@
             handledReasoning: handledReasoningForCurrentRoute(),
             handledReasoningTotal: state.handledReasoning.size,
             openPreferences: Array.from(state.handledReasoning.values()).filter(Boolean).length,
-            version: '0.8.6',
+            version: '0.8.7',
             autoCompactWriting: state.config.autoCompactWriting,
             autoCompactCode: state.config.autoCompactCode,
             compact: collectCompactStats(),
@@ -1857,15 +1859,15 @@
                     <div class="numeric-settings">
                         <label>
                             <span>${t.keepRecent}</span>
-                            <input class="keep" type="number" min="5" max="1000" step="1" inputmode="numeric">
+                            <input class="keep" type="number" min="5" max="1000" step="1" inputmode="numeric" title="${t.numericLegacyTitle}">
                         </label>
                         <label>
                             <span>${t.revealStep}</span>
-                            <input class="step" type="number" min="1" max="500" step="1" inputmode="numeric">
+                            <input class="step" type="number" min="1" max="500" step="1" inputmode="numeric" title="${t.numericLegacyTitle}">
                         </label>
                         <label>
                             <span>${t.threshold}</span>
-                            <input class="threshold" type="number" min="10" max="5000" step="1" inputmode="numeric">
+                            <input class="threshold" type="number" min="10" max="5000" step="1" inputmode="numeric" title="${t.numericLegacyTitle}">
                         </label>
                     </div>
 
@@ -2052,9 +2054,12 @@
 
     function syncPanelInputs() {
         if (!state.panel) return;
-        state.panel.keep.value = String(state.config.keepRecent);
-        state.panel.step.value = String(state.config.revealStep);
-        state.panel.threshold.value = String(state.config.autoThreshold);
+        // Never overwrite the numeric field being edited: updatePanel() runs
+        // periodically and would otherwise revert a value mid-typing.
+        const focused = state.panelHost?.shadowRoot?.activeElement;
+        if (focused !== state.panel.keep) state.panel.keep.value = String(state.config.keepRecent);
+        if (focused !== state.panel.step) state.panel.step.value = String(state.config.revealStep);
+        if (focused !== state.panel.threshold) state.panel.threshold.value = String(state.config.autoThreshold);
         state.panel.auto.checked = state.config.autoOptimize;
         state.panel.cv.checked = state.config.contentVisibility;
         state.panel.analysis.checked = state.config.autoCollapseAnalysis;
@@ -2095,15 +2100,11 @@
             stats.nativeVirtualization ||
             (stats.hiddenWrappers === 0 && !state.paused);
 
-        for (const control of [
-            state.panel.keep,
-            state.panel.step,
-            state.panel.threshold,
-            state.panel.auto,
-            state.panel.cv,
-        ]) {
-            control.disabled = stats.nativeVirtualization;
-        }
+        // The legacy numeric settings stay editable even while ChatGPT native
+        // virtualization is active: the values persist and apply whenever a
+        // legacy conversation is shown (their tooltips say they have no
+        // effect under native virtualization). Disabling them here made the
+        // panel numbers impossible to click or edit.
 
         syncPanelInputs();
     }

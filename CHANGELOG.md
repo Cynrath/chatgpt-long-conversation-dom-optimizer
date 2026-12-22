@@ -2,6 +2,13 @@
 
 All notable changes to this project are documented here.
 
+## [0.8.7] - 2026-12-22
+
+### Fixed
+
+- Panel numeric settings (keep recent, reveal step, auto threshold) and the Automatic/CV toggles are editable again under ChatGPT native virtualization instead of being disabled; they remain legacy-only in effect, which the numeric fields' tooltips now explain.
+- Periodic panel updates no longer overwrite a numeric field while it is being edited.
+
 ## [0.8.6] - 2026-12-22
 
 ### Changed
