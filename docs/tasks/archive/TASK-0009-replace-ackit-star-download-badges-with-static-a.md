@@ -1,12 +1,12 @@
 ---
 id: "TASK-0009"
 title: "Replace ACKit star/download badges with static ACKit Agent Context Kit badge"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -36,7 +36,7 @@ Owner request: in README.md, replace the star badge area with something like "AC
 ## Acceptance criteria
 
 - [x] AC-001 README.md badge row contains no star/download counter badges; a single static "ACKit — Agent Context Kit" badge links to the ACKit repository; all other badges unchanged.
-- [~] AC-002 Gates and grep checks pass; committed/pushed to `main` (owner-authorized in session); task completed/archived with evidence.
+- [x] AC-002 Gates and grep checks pass; committed/pushed to `main` (owner-authorized in session); task completed/archived with evidence.
 
 ## Test steps
 
@@ -54,4 +54,9 @@ Focused commit revert.
 
 ## Completion notes
 
-(placeholder)
+Evidence recorded via `ackit evidence verify` (AC-001/AC-002 verified with test-type evidence; `ackit evidence validate` passes):
+
+- README.md badge row: GitHub-stars badge and npm-downloads badge removed; single static shields.io badge `ACKit — Agent Context Kit` linking to `https://github.com/Cynrath/agent-context-kit` added. Version/License/Tampermonkey badges unchanged; ACKit workflow/text untouched.
+- Grep: `github/stars|npm/dt` in README.md — no matches; `Agent_Context_Kit` — exactly one match (line 6).
+- Gates: `node --check`, `ackit doctor`, `ackit task doctor`, `ackit scan --ci` (35 files, readiness 97/100, 0 active findings), `git diff --check` all exit 0. Playwright not installed or used locally.
+- Commit `dd2fd37` pushed to `origin main` (remote HEAD verified via `ls-remote`); AC-002 evidence recorded after push verification, then task completed/archived in a follow-up docs commit.
