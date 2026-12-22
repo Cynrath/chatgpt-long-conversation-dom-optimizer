@@ -1,12 +1,12 @@
 ---
 id: "TASK-0006"
 title: "Remove outdated historical sections from README"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -41,7 +41,7 @@ Owner request: remove old and unnecessary writing from the docs. README still ca
 - [x] AC-001 The four dated historical sections are gone from README; Console API section follows "How reasoning collapse works" directly.
 - [x] AC-002 No dated v0.8-migration wording remains in the reasoning-collapse paragraph; current behaviour sentences preserved.
 - [x] AC-003 CHANGELOG, task archive, and managed skill files untouched; ACKit gates pass.
-- [~] AC-004 Committed and pushed to `main`; task completed/archived with evidence.
+- [x] AC-004 Committed and pushed to `main`; task completed/archived with evidence.
 
 ## Test steps
 
