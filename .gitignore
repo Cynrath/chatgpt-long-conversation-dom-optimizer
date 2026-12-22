@@ -13,6 +13,12 @@ test-results/
 .ackit/
 *.sarif
 
+# Secrets / local credentials (defense in depth; never commit these)
+.env
+*.pem
+*.key
+credentials.json
+
 # OS / editor noise
 .DS_Store
 Thumbs.db

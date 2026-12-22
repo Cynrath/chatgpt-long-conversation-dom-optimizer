@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # GitHub Actions are pinned to full commit SHAs (see AGENTS.md); Dependabot
+  # opens weekly PRs that bump the SHA pins while keeping the `# vX` comments.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"

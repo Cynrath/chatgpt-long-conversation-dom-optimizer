@@ -43,3 +43,4 @@ CI (`.github/workflows/validate.yml`) runs the same syntax/metadata/Playwright c
 ## Git
 
 - Work on `main`; commit and push only when the active task authorizes it, then continue with the next dependency-ready ACKit task.
+- Dependabot opens weekly GitHub Actions update PRs; keep actions pinned to full commit SHAs (with `# vX` comments) and validate Dependabot changes like any other change. Ownership is declared in `.github/CODEOWNERS`; enforcement lives in GitHub branch protection settings.

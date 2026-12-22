@@ -3,6 +3,8 @@
 [![Version](https://img.shields.io/badge/version-0.8.7-blue.svg)](https://github.com/Cynrath/chatgpt-long-conversation-dom-optimizer/blob/main/CHANGELOG.md)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 [![Tampermonkey](https://img.shields.io/badge/userscript-Tampermonkey-black.svg)](https://www.tampermonkey.net/)
+[![AgentContextKit](https://img.shields.io/github/stars/cynrath/agent-context-kit?style=social)](https://github.com/Cynrath/agent-context-kit)
+[![ACKit npm downloads](https://img.shields.io/npm/dt/%40cynrath%2Fagent-context-kit)](https://www.npmjs.com/package/@cynrath/agent-context-kit)
 
 A lightweight userscript for long ChatGPT conversations. On the current ChatGPT interface it cooperates with ChatGPT's native turn virtualization and focuses on safe reasoning/analysis and native assistant-content compaction; on the legacy interface it can still hide older turn wrappers and use `content-visibility`.
 
@@ -143,6 +145,17 @@ npm install --no-save --no-package-lock playwright@1.56.1
 npx playwright install chromium
 node --test tests/optimizer.test.cjs
 ```
+
+This repository follows the [ACKit](https://github.com/Cynrath/agent-context-kit) docs-first, task-first workflow: substantial work is tracked in a task under `docs/tasks/` with evidence-linked acceptance criteria (`ackit task`, `ackit evidence`), and the standing quality gates are:
+
+```bash
+ackit doctor
+ackit task doctor
+ackit scan --ci
+git diff --check
+```
+
+Agent/contributor policy lives in [AGENTS.md](AGENTS.md) (`CLAUDE.md`, `GEMINI.md`, and `.github/copilot-instructions.md` delegate to it). Local ACKit state (`.ackit/`) and validation artifacts (`node_modules/`, package files) are git-ignored and never committed.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
 
