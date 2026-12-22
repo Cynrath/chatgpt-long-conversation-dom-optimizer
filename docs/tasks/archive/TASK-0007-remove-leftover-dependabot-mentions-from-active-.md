@@ -1,12 +1,12 @@
 ---
 id: "TASK-0007"
 title: "Remove leftover Dependabot mentions from active docs"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -39,7 +39,7 @@ Owner request: Dependabot-related comments left in the docs are unnecessary now 
 
 - [x] AC-001 AGENTS.md contains no Dependabot mention; SHA-pin/CODEOWNERS sentences preserved.
 - [x] AC-002 Every .md file scanned; active docs (README, CONTRIBUTING, AGENTS, SECURITY, PR template, delegates) contain no Dependabot mention and no dated/stale leftovers found in the sweep; archived task records and ACKit-managed skill files intentionally untouched (historical evidence / managed assets).
-- [~] AC-003 ACKit gates pass; committed/pushed; task completed/archived with evidence.
+- [x] AC-003 ACKit gates pass; committed/pushed; task completed/archived with evidence.
 
 ## Test steps
 
