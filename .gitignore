@@ -1,0 +1,18 @@
+# Dependencies installed locally for validation only.
+# The userscript itself is a single dependency-free file; local test setup
+# uses `npm install --no-save --no-package-lock playwright@1.56.1`, but guard
+# against artifacts from a bare `npm install` ever being committed.
+node_modules/
+package.json
+package-lock.json
+
+# Browser test artifacts
+test-results/
+
+# ACKit local state and generated reports (never tracked)
+.ackit/
+*.sarif
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
