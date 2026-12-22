@@ -1,12 +1,12 @@
 ---
 id: "TASK-0003"
 title: "Security audit (quick profile) for v0.8.7 userscript"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -43,7 +43,7 @@ Run the security-audit skill in full-audit mode with the `quick` profile against
 - [x] AC-003 Every surviving candidate independently validated (fresh verifier); findings.json written sorted by fingerprint and both skill validators pass.
 - [x] AC-004 Final records independently verified (quick-profile merged Phase 3/5 verifier per candidate); REPORT.md, FINDINGS-DETAIL.md, NEEDS-VALIDATION.md derived from final records.
 - [x] AC-005 No target source modified by the audit (`git status` shows only this task's docs); ACKit gates pass.
-- [~] AC-006 Task completed/archived with evidence and committed/pushed.
+- [x] AC-006 Task completed/archived with evidence and committed/pushed.
 
 Validator disclosure for AC-001/AC-003: the skill's coverage/findings validators require OS `O_NOFOLLOW|O_NONBLOCK`, which Node does not expose on win32, so they reject all input here; a WSL workaround was declined by the user. The ledger/findings were instead parent-checked (JSON parse, fingerprint sort, state counts) and the audit run is recorded `incomplete` in `run-metadata.json` with this exact reason. No validator pass is claimed.
 
