@@ -1,12 +1,12 @@
 ---
 id: "TASK-0001"
 title: "Auto-dock floating panel and bump to v0.8.6"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -51,7 +51,7 @@ Verified current state: panel was fixed at `right:12px; bottom:92px` (overlappin
 - [x] AC-003 Panel theme follows ChatGPT dark/light without reload (synced in `updatePanel()`), no `Canvas`/`CanvasText` colours remain in panel CSS.
 - [x] AC-004 Version is 0.8.6 in all three userscript locations, README badge, and test assertion; CHANGELOG has a 0.8.6 entry and no `[Unreleased]` section.
 - [x] AC-005 `node --check` and the full Playwright test suite pass; ACKit gates (`doctor`, `scan --ci`, `task doctor`) pass or findings are triaged with recorded rationale.
-- [~] AC-006 Changes committed and pushed to `main` with a focused commit message.
+- [x] AC-006 Changes committed and pushed to `main` with a focused commit message.
 
 ## Test steps
 
