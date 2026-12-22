@@ -1,12 +1,12 @@
 ---
 id: "TASK-0004"
 title: "Document ACKit workflow in README and add repo-health files"
-status: active
+status: completed
 schemaVersion: 2
 dependencies:
   []
 createdAt: "2026-12-22"
-completedAt: null
+completedAt: 2026-12-22
 ---
 
 ## Purpose
@@ -44,7 +44,7 @@ The repository adopted ACKit in TASK-0001..0003, but end-user/contributor docs d
 - [x] AC-002 CONTRIBUTING documents ACKit requirements and versioning policy.
 - [x] AC-003 CODEOWNERS, PR template, Dependabot config present; `.gitignore` covers secret files and does not ignore intended tracked files.
 - [x] AC-004 ACKit gates pass; no unintended files changed.
-- [~] AC-005 Committed and pushed to `main`; task completed/archived with evidence.
+- [x] AC-005 Committed and pushed to `main`; task completed/archived with evidence.
 
 ## Test steps
 
