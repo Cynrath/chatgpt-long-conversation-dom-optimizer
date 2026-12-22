@@ -6,24 +6,24 @@
 [![AgentContextKit](https://img.shields.io/github/stars/cynrath/agent-context-kit?style=social)](https://github.com/Cynrath/agent-context-kit)
 [![ACKit npm downloads](https://img.shields.io/npm/dt/%40cynrath%2Fagent-context-kit)](https://www.npmjs.com/package/@cynrath/agent-context-kit)
 
-A lightweight userscript for long ChatGPT conversations. On the current ChatGPT interface it cooperates with ChatGPT's native turn virtualization and focuses on safe reasoning/analysis and native assistant-content compaction; on the legacy interface it can still hide older turn wrappers and use `content-visibility`.
+A lightweight userscript for long ChatGPT conversations. On the current ChatGPT interface it cooperates with ChatGPT's native turn virtualization and focuses on safe reasoning/analysis and native assistant-content compaction; on the legacy conversation layout it hides older turn wrappers and can apply `content-visibility`.
 
 [**Install / Update userscript**](https://raw.githubusercontent.com/Cynrath/chatgpt-long-conversation-dom-optimizer/main/chatgpt-long-conversation-dom-optimizer.user.js)
 
 ## Features
 
 - Detects the current ChatGPT native virtualization contract (`data-thread-find-target="conversation"` + `data-turn-key`) and does not fight ChatGPT's own virtualized turn window.
-- Keeps legacy turn hiding/restoration and `content-visibility` as a compatibility fallback for the previous conversation DOM.
+- Hides and restores older turn wrappers and applies optional `content-visibility` on the legacy conversation layout.
 - Compacts assistant Writing Blocks using their original, structurally validated native disclosure controls; optional code compaction requires a native code-body toggle. Never compacts user messages or regular response prose.
 - Remembers the desired open/closed state per reasoning/activity disclosure and keeps active and completed activities compact when ChatGPT remounts a virtualized turn; manual opens apply only to the current mounted control.
 - Trusted manual clicks update the preference. Automatic clicks are verified and limited to two attempts per mounted button, so rejected toggles cannot loop.
 - The panel header includes an always-visible **Optimize** shortcut. Manual Optimize performs a one-shot force cleanup: it optimizes the DOM and closes supported reasoning blocks and enabled compact blocks, except active editors and unknown controls.
 - Shows a compact 2.6-second feedback toast after Optimize, DOM-only optimization, reasoning-history reset, or a DOM safety event.
 - Includes a **DOM only** action for optimizing old conversation turns without touching reasoning blocks.
-- Shows hidden-turn, handled-reasoning, and currently-open-reasoning counts in the panel.
+- Shows hidden-turn, handled/open reasoning, and compact-block counts in the panel.
 - Includes a **Reset reasoning history** action for clearing the current tab session's handled keys.
 - Supports **Alt+Shift+O** as an optional full-Optimize keyboard shortcut.
-- Collapses verified native analysis disclosures during streaming as well as after completion; skips mixed activity/answer containers and leaves legacy streaming protection intact.
+- Collapses verified native analysis disclosures during streaming as well as after completion; skips mixed activity/answer containers and applies the legacy streaming guard on the legacy layout.
 - Runs a conservative DOM self-check and pauses destructive automation if the expected conversation-root structure changes.
 - Reasoning detection does **not** depend on labels such as `Analiz edildi`, `Reasoned`, or another UI language.
 - Uses a filtered, coalesced structural observer and limits streaming changes to recognized live native analysis controls; a lightweight route/streaming poll catches transitions.
@@ -40,8 +40,6 @@ A lightweight userscript for long ChatGPT conversations. On the current ChatGPT 
 3. Confirm **Install** in Tampermonkey.
 4. Open or refresh `https://chatgpt.com/`.
 
-If you installed an older manual copy that used a different `@namespace`, Tampermonkey may treat it as a separate userscript. After installing the repository version, check Tampermonkey and keep only one enabled copy.
-
 ## Default settings
 
 | Setting | Default | Purpose |
@@ -50,7 +48,7 @@ If you installed an older manual copy that used a different `@namespace`, Tamper
 | Reveal step | `20` | Number of older turns restored per click |
 | Auto threshold | `80` | Automatic turn optimization starts at this conversation size |
 | Automatic | On | Automatically applies long-conversation optimization |
-| CV | Off (new installations) | Optional legacy-only `content-visibility`; never applied to native virtualization |
+| CV | Off | Optional `content-visibility` on the legacy layout only; never applied under native virtualization |
 | Reasoning | On | Collapses active and completed native reasoning; never automatically reopens remounted blocks |
 | Compact | On | Native Writing Block controls; skip editors and missing reverse controls |
 | Code | Off | Optional native code-body collapse only |
@@ -64,9 +62,9 @@ Automatic reasoning cleanup stores the **desired disclosure state**, not just a 
 
 The key combines the conversation path, stable turn/message identity and the disclosure's structural address within that message. The current activity-header contract is restricted to conversation activity stacks and excludes composer, user-message, menu and dialog controls. Structural addresses are stable for the supplied completed-turn layout; a future layout change can require another compatibility update.
 
-A click is checked after the native component updates. Automatic retries are bounded per mounted button. Legacy streaming, pause, route changes and unknown structure prevent automatic clicks. Native live analysis is handled independently of the outer response. Manual Optimize resets the recognized disclosures to closed; the DOM-only action does not explicitly change disclosure preferences. In native mode neither Optimize action jumps to the bottom or hides turns.
+A click is checked after the native component updates. Automatic retries are bounded per mounted button. On the legacy layout, streaming, pause, route changes and unknown structure prevent automatic clicks. Native live analysis is handled independently of the outer response. Manual Optimize resets the recognized disclosures to closed; the DOM-only action does not explicitly change disclosure preferences. In native mode neither Optimize action jumps to the bottom or hides turns.
 
-Preferences are stored in sessionStorage (up to 4,000 entries). Local configuration is retained across versions, and the reset action clears the stored preferences. Legacy CV remains available as an opt-in; previously saved CV preferences are retained.
+Preferences are stored in sessionStorage (up to 4,000 entries); the reset action clears them. Local configuration persists in localStorage.
 
 ## Console API
 
@@ -113,13 +111,10 @@ If something stops working, open a [bug report](https://github.com/Cynrath/chatg
 
 ## Development
 
-GitHub Actions runs syntax, metadata and Chromium fixture regression checks. For local validation (Node.js 22+):
+GitHub Actions runs the syntax, metadata, and Chromium regression checks. Playwright is not installed or run locally; the browser regression tests run in CI only. For local validation (Node.js 22+):
 
 ```bash
 node --check chatgpt-long-conversation-dom-optimizer.user.js
-npm install --no-save --no-package-lock playwright@1.56.1
-npx playwright install chromium
-node --test tests/optimizer.test.cjs
 ```
 
 This repository follows the [ACKit](https://github.com/Cynrath/agent-context-kit) docs-first, task-first workflow: substantial work is tracked in a task under `docs/tasks/` with evidence-linked acceptance criteria (`ackit task`, `ackit evidence`), and the standing quality gates are:

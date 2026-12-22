@@ -15,6 +15,7 @@ Single-file userscript project. The product is `chatgpt-long-conversation-dom-op
 ## Hard constraints
 
 - Keep the userscript dependency-free; no new runtime dependencies, external requests, analytics, or extra `@grant` permissions.
+- Playwright must not be installed or used locally: no `npm install playwright`, no `npx playwright install`, and no local browser-test runs. The Playwright browser regression tests run in CI only (`.github/workflows/validate.yml`).
 - Reasoning/disclosure detection must never depend on translated UI text or generated/hash class names; prefer stable structural checks (see `CONTRIBUTING.md`).
 - Preserve the existing config storage keys and session-storage migration behaviour when changing settings.
 - `node_modules/`, `package.json`/`package-lock.json`, and `.ackit/` are local-only artifacts (see `.gitignore`); never commit them.
@@ -23,16 +24,13 @@ Single-file userscript project. The product is `chatgpt-long-conversation-dom-op
 
 ```bash
 node --check chatgpt-long-conversation-dom-optimizer.user.js
-npm install --no-save --no-package-lock playwright@1.56.1
-npx playwright install chromium
-node --test tests/optimizer.test.cjs
 ackit doctor
 ackit task doctor
 ackit scan --ci
 git diff --check
 ```
 
-CI (`.github/workflows/validate.yml`) runs the same syntax/metadata/Playwright checks on pushes and pull requests to `main`. GitHub Actions must stay pinned to full commit SHAs (ACKIT070).
+CI (`.github/workflows/validate.yml`) runs the syntax/metadata checks and the Playwright browser regression tests on pushes and pull requests to `main`. GitHub Actions must stay pinned to full commit SHAs (ACKIT070).
 
 ## Versioning and releases
 

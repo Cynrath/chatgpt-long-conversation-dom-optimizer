@@ -13,20 +13,17 @@ Contributions are welcome, especially fixes for ChatGPT DOM changes and browser 
 
 ```bash
 node --check chatgpt-long-conversation-dom-optimizer.user.js
-npm install --no-save --no-package-lock playwright@1.56.1
-npx playwright install chromium
-node --test tests/optimizer.test.cjs
 ackit doctor
 ackit task doctor
 ackit scan --ci
 git diff --check
 ```
 
-This repository follows the [ACKit](https://github.com/Cynrath/agent-context-kit) docs-first, task-first workflow: substantial work is tracked in a task under `docs/tasks/` with evidence-linked acceptance criteria (`ackit task`, `ackit evidence`), and the ACKit gates above are standing requirements. See [AGENTS.md](AGENTS.md) for the full agent/contributor policy.
+This repository follows the ACKit docs-first, task-first workflow; the gates above are standing requirements. Playwright browser tests run in CI only and must not be installed or used locally. See [AGENTS.md](AGENTS.md) for the full policy.
 
 ## Versioning
 
-While the version is `0.x`, minor bumps carry features and patch bumps carry fixes. A version bump updates every location together — userscript `@version`, the `version` fields in `collectDisclosureDiagnostics()` and `collectStats()`, the README badge, and any test asserting `stats.version` — and adds release notes to [CHANGELOG.md](CHANGELOG.md) only (do not add versioned release sections to the README, and do not leave an `[Unreleased]` section behind after a release). This repository uses no git tags.
+While the version is `0.x`, minor bumps carry features and patch bumps carry fixes. A version bump updates every location together — userscript `@version`, the `version` fields in `collectDisclosureDiagnostics()` and `collectStats()`, the README badge, and any test asserting `stats.version` — and adds release notes to [CHANGELOG.md](CHANGELOG.md) only. See [AGENTS.md](AGENTS.md) for the full release policy; this repository uses no git tags.
 
 ## Bug reports
 

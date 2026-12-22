@@ -6,19 +6,19 @@ All notable changes to this project are documented here.
 
 ### Fixed
 
-- Panel numeric settings (keep recent, reveal step, auto threshold) and the Automatic/CV toggles are editable again under ChatGPT native virtualization instead of being disabled; they remain legacy-only in effect, which the numeric fields' tooltips now explain.
-- Periodic panel updates no longer overwrite a numeric field while it is being edited.
+- Panel numeric settings (keep recent, reveal step, auto threshold) and the Automatic/CV toggles are editable under ChatGPT native virtualization; they take effect only on the legacy layout, which the numeric fields' tooltips explain.
+- Periodic panel updates do not overwrite a numeric field while it is being edited.
 
 ## [0.8.6] - 2026-12-22
 
 ### Changed
 
 - Floating panel auto-docks flush to the right edge above the composer: at rest it slides off-screen leaving only a slim, slightly translucent handle, and glides fully in on hover or while a panel control has focus. Clicking the handle runs full Optimize; the existing collapse/expand behaviour is unchanged.
-- Removed the fixed panel header text; the header now shows only a small `N↓` badge while hidden legacy turn wrappers exist, and nothing (no stray spacing) when the count is zero.
+- The panel header shows only a small `N↓` badge while hidden legacy turn wrappers exist, and nothing (no stray spacing) when the count is zero.
 - Panel colours now follow ChatGPT's active light/dark theme (dark anthracite glass with backdrop blur in dark mode) instead of system `Canvas`/`CanvasText`, and re-sync on every panel update without a page reload.
 - Moved the feedback toast outside the sliding dock container so it remains visible while the panel is docked off-screen.
 
-## [0.8.5]
+## [0.8.5] - 2026-12-12
 
 - Reconcile an earlier nested native activity during an in-progress turn when a later assistant response establishes a completed phase; keep the active phase and unrelated controls untouched.
 - Observe assistant-response and response-starting markers, and retain the current mounted manual open across completion.
@@ -132,8 +132,6 @@ All notable changes to this project are documented here.
 
 - Automatic reasoning cleanup now waits while ChatGPT reports an active streaming state; explicit manual Optimize remains a force action.
 - Panel actions were reorganized so full Optimize and DOM-only optimization are both directly accessible.
-- Old v0.4.x manual-reasoning session storage is cleaned up automatically.
-- Corrected installation documentation for older manually installed copies that used a different userscript namespace.
 
 ## [0.5.0] - 2026-09-22
 
@@ -147,10 +145,6 @@ All notable changes to this project are documented here.
 ### Added
 
 - Added an always-visible **Optimize** shortcut in the panel header, immediately to the left of the expand/collapse button.
-
-### Removed
-
-- Removed the trusted-click race handling and manual/pending reasoning override system introduced in v0.4.x.
 
 ## [0.4.2] - 2026-09-22
 
